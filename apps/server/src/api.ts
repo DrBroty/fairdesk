@@ -1,0 +1,391 @@
+import { getArticle, isLang, listArticles, searchArticles, type Lang } from "./articles";
+import { COOKIE, createSession, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, withRole, type User } from "./auth";
+import { config } from "./config";
+import { safeEqual } from "./crypto";
+import { sql } from "./db";
+import { body, err, isUuid, json } from "./http-util";
+import { feedbackStats, MAX_COMMENT, saveFeedback } from "./feedback";
+import { filesOf, parseFiles, saveFiles, serveFile, type FileInfo } from "./files";
+import { handleInboundMail } from "./inbound";
+import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
+import { statusInfo } from "./status";
+import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
+import {
+  addMessage, adminList, CATEGORIES, cleanBody, counts, createTicket, getTicket, looksLikeEmail, MAX_NAME, MAX_SUBJECT,
+  messagesOf, notifyAdmins, notifyCustomer, oneLine, recentFrom, recentMessages, sendConfirmation, setStatus, STATUSES,
+  ticketByAccess, ticketsOfEmail, type Category, type Status, type Ticket,
+} from "./tickets";
+
+// Grenzen für „Problem melden“ ohne Anmeldung (siehe spam.ts)
+const perIp = new Limiter(Number(process.env.SUPPORT_IP_LIMIT) || 5, 60 * 60 * 1000);
+const anonGlobal = new Limiter(60, 60 * 60 * 1000);
+// Anmelde-Links für Support: je Anschluss und je Adresse
+const loginPerIp = new Limiter(10, 60 * 60 * 1000);
+// Einlösen von Link/Schlüssel: Raten bringt nichts (Schlüssel sind 256 Bit), die Grenze bremst nur Dauerfeuer
+const redeemPerIp = new Limiter(60, 60 * 60 * 1000);
+const loginPerMail = new Limiter(5, 60 * 60 * 1000);
+// „Hat das geholfen?“: je Anschluss
+const feedbackPerIp = new Limiter(30, 60 * 60 * 1000);
+const MAX_WEB_TICKETS_PER_EMAIL = 3;
+const MAX_REPLIES_PER_DAY = 30;
+
+const langOf = (url: URL): Lang => {
+  const l = url.searchParams.get("lang");
+  return isLang(l) ? l : "de";
+};
+
+/** was Kunden von einer Anfrage sehen (ohne interne Felder) */
+function publicTicket(t: Ticket) {
+  return {
+    id: t.id,
+    number: t.number,
+    subject: t.subject,
+    category: t.category,
+    status: t.status,
+    source: t.source,
+    email: t.email,
+    createdAt: t.created_at,
+    updatedAt: t.updated_at,
+  };
+}
+
+const fileList = (files: Map<string, FileInfo[]>, messageId: string) =>
+  (files.get(messageId) ?? []).map((f) => ({ url: `/api/dateien/${f.key}`, name: f.name, type: f.type, size: f.size }));
+
+const publicMessages = async (t: Ticket) => {
+  const files = await filesOf(t.id);
+  return (await messagesOf(t.id, false)).map((m) => ({
+    id: m.id,
+    author: m.author,
+    // Support-Antworten zeigen nur „Support“, nicht wer genau
+    name: m.author === "support" ? "" : m.author_name,
+    body: m.body,
+    via: m.via,
+    createdAt: m.created_at,
+    files: fileList(files, m.id),
+  }));
+};
+
+function cleanMeta(raw: unknown, lang: Lang) {
+  const m = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const s = (v: unknown, max: number) => (typeof v === "string" ? oneLine(v, max) : undefined);
+  return { app: s(m.app, 20), build: s(m.build, 20), page: s(m.page, 300), lang };
+}
+
+const isCategory = (v: unknown): v is Category => typeof v === "string" && (CATEGORIES as readonly string[]).includes(v);
+const isStatus = (v: unknown): v is Status => typeof v === "string" && (STATUSES as readonly string[]).includes(v);
+
+export async function handleApi(req: Request, url: URL, directIp: string | null): Promise<Response> {
+  const path = url.pathname;
+  const method = req.method;
+
+  if (path === "/api/health") return json({ ok: true, commit: (process.env.GIT_SHA || "unknown").slice(0, 7) });
+
+  // ---------- Server zu Server (Cloudflare-Worker), Schlüssel INTERN_SECRET, kein Origin ----------
+
+  // Mail an support@ (der Worker reicht sie weiter). Antwort 2xx = angenommen; keepCopy = Worker leitet sie zusätzlich an den Betreiber weiter.
+  if (path === "/api/intern/mail" && method === "POST") {
+    if (!safeEqual(config.internSecret, req.headers.get("authorization"))) return err("Falscher Schlüssel.", 401);
+    const data = await body<{ email?: unknown; from?: unknown; dmarc?: unknown; headerFrom?: unknown }>(req, 40_000_000);
+    if (typeof data?.email !== "string" || !data.email) return err("Mail fehlt.", 400);
+    // dmarc/headerFrom: Prüfung des From-Absenders durch den Worker
+    // Feld `dmarc` fehlt ganz = keine Angabe (dann Rückfall auf den Umschlag), null = geprüft, aber nicht eindeutig
+    const auth = "dmarc" in data
+      ? {
+          dmarc: typeof data.dmarc === "string" ? data.dmarc.slice(0, 16) : null,
+          headerFrom: typeof data.headerFrom === "string" ? data.headerFrom.slice(0, 254) : null,
+        }
+      : null;
+    const r = await handleInboundMail(data.email, typeof data.from === "string" ? data.from : "", auth);
+    if (r.action === "ignored") {
+      console.info("support: Mail nicht angenommen:", r.reason);
+      return json({ ok: true, action: "ignored", reason: r.reason, keepCopy: true });
+    }
+    return json({ ok: true, action: r.action, number: r.ticket.number, keepCopy: r.keepCopy });
+  }
+
+  // Änderungen nur von der eigenen Seite (CSRF)
+  if (method !== "GET" && method !== "HEAD" && !sameOrigin(req)) return err("Nicht erlaubt.", 403);
+
+  // ---------- Anmeldung (nur Support-Mitarbeiter) ----------
+
+  // Anmelde-Link per Mail. Antwort immer gleich, egal ob die Adresse Admin ist.
+  if (path === "/api/auth/link" && method === "POST") {
+    const data = await body<{ email?: unknown }>(req, 2_000);
+    const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+    if (!looksLikeEmail(email)) return err("Bitte eine gültige Mail-Adresse eingeben.", 400);
+    if (!loginPerIp.take(clientIp(req, directIp)) || !loginPerMail.take(email)) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
+    await requestLoginLink(email);
+    return json({ ok: true });
+  }
+
+  if (path === "/api/auth/redeem" && method === "POST") {
+    const data = await body<{ code?: unknown }>(req, 10_000);
+    if (typeof data?.code !== "string") return err("Code fehlt.", 400);
+    if (!redeemPerIp.take(clientIp(req, directIp))) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
+    const admin = await redeemLoginLink(data.code);
+    if (!admin) return err("Der Link gilt nicht mehr. Bitte einen neuen anfordern.", 401);
+    const token = await createSession(admin.id);
+    return json(withRole(admin), 200, { "set-cookie": sessionCookie(token, config.sessionMs) });
+  }
+
+  // Notzugang mit Schlüssel aus der .env
+  if (path === "/api/auth/schluessel" && method === "POST") {
+    const data = await body<{ key?: unknown }>(req, 2_000);
+    if (!redeemPerIp.take(clientIp(req, directIp))) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
+    const admin = typeof data?.key === "string" ? await redeemAdminKey(data.key.trim()) : null;
+    if (!admin) return err("Schlüssel gilt nicht.", 401);
+    const token = await createSession(admin.id);
+    return json(withRole(admin), 200, { "set-cookie": sessionCookie(token, config.sessionMs) });
+  }
+
+  if (path === "/api/auth/logout" && method === "POST") {
+    const token = readCookie(req.headers.get("cookie"), COOKIE);
+    if (token) await deleteSession(token);
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  // ---------- öffentlich ----------
+
+  if (path === "/api/config" && method === "GET") {
+    return json({ productName: config.productName, productDescription: config.productDescription, statusUrl: config.statusUrl, imprintUrl: config.imprintUrl, privacyUrl: config.privacyUrl, sourceUrl: config.sourceUrl, appUrl: config.appUrl, supportEmail: config.supportEmail });
+  }
+
+  if (path === "/api/artikel" && method === "GET") return json(await listArticles(langOf(url)));
+  const am = path.match(/^\/api\/artikel\/([^/]+)$/);
+  if (am && method === "GET") {
+    const a = await getArticle(am[1]!, langOf(url));
+    if (!a) return err("Artikel gibt es nicht.", 404);
+    return json({ slug: a.slug, lang: a.lang, title: a.title, description: a.description, group: a.group, html: a.html, toc: a.toc });
+  }
+  // Störungs-Banner (eigene Statusseite)
+  if (path === "/api/status" && method === "GET") return json({ ...(await statusInfo()), url: config.statusUrl });
+
+  // Anhang einer Anfrage: die Adresse selbst ist der Schlüssel (steht nur in Anfragen, die man sehen darf)
+  if (path.startsWith("/api/dateien/") && method === "GET") return serveFile(path.slice(13));
+  if (path === "/api/suche" && method === "GET") {
+    const q = (url.searchParams.get("q") ?? "").slice(0, 200);
+    // locker=1: für ganze Sätze, Füllwörter zählen nicht, ein Teil der Wörter reicht
+    return json(await searchArticles(q, langOf(url), 12, url.searchParams.get("locker") === "1"));
+  }
+
+  const user = await getUser(req);
+
+  if (path === "/api/me" && method === "GET") return json({ user: user ? withRole(user) : null });
+
+  // „Hat das geholfen?“ (ohne Anmeldung, nur Zahl + optionaler Hinweis, keine IP in der Datenbank)
+  const fm = path.match(/^\/api\/artikel\/([^/]+)\/feedback$/);
+  if (fm && method === "POST") {
+    const data = await body<{ helpful?: unknown; comment?: unknown; lang?: unknown }>(req, 5_000);
+    if (typeof data?.helpful !== "boolean") return err("Antwort fehlt.", 400);
+    const lang: Lang = isLang(data.lang) ? data.lang : "de";
+    if (!(await getArticle(fm[1]!, lang))) return err("Artikel gibt es nicht.", 404);
+    if (!feedbackPerIp.take(clientIp(req, directIp))) return err("Danke, das reicht für heute.", 429);
+    const comment = typeof data.comment === "string" ? cleanBody(data.comment).slice(0, MAX_COMMENT) : "";
+    await saveFeedback(fm[1]!, lang, data.helpful, data.helpful ? "" : comment);
+    return json({ ok: true });
+  }
+
+  // Formular-Schein (Spam-Schutz), nur ohne Anmeldung nötig
+  if (path === "/api/formular" && method === "GET") return json({ token: newFormToken() });
+
+  // Anfrage stellen (mit oder ohne Anmeldung)
+  if (path === "/api/anfragen" && method === "POST") return createFromWeb(req, directIp);
+
+  // Ohne Konto: Anfrage über den persönlichen Link lesen und beantworten
+  if (path === "/api/anfrage/lesen" && method === "POST") {
+    const data = await body<{ token?: unknown }>(req, 1_000);
+    const t = typeof data?.token === "string" ? await ticketByAccess(data.token) : null;
+    if (!t) return err("Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.", 404);
+    return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
+  }
+  if (path === "/api/anfrage/antworten" && method === "POST") {
+    const data = await body<{ token?: unknown; body?: unknown }>(req, 100_000);
+    const t = typeof data?.token === "string" ? await ticketByAccess(data.token) : null;
+    if (!t) return err("Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.", 404);
+    return customerReply(t, t.name || t.email, data?.body);
+  }
+
+  // ---------- angemeldet ----------
+  if (!user) return err("Nicht angemeldet.", 401);
+
+  // Kunde (und auch Team) sieht hier nur Anfragen mit der eigenen Mail-Adresse
+  if (path === "/api/meine/anfragen" && method === "GET") {
+    return json({ tickets: (await ticketsOfEmail(user.email)).map(publicTicket) });
+  }
+  if ((path === "/api/meine/lesen" || path === "/api/meine/antworten") && method === "POST") {
+    const data = await body<{ id?: unknown; body?: unknown }>(req, 100_000);
+    const t = isUuid(data?.id) ? await getTicket(data.id) : null;
+    if (!t || t.email.toLowerCase() !== user.email.toLowerCase()) return err("Anfrage gibt es nicht.", 404);
+    if (path === "/api/meine/antworten") return customerReply(t, t.name || t.email, data?.body);
+    return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
+  }
+
+  // ab hier nur Support
+  if (path.startsWith("/api/admin/")) {
+    if (!withRole(user).admin) return err("Nur für den Support.", 403);
+    return handleAdmin(req, url, user);
+  }
+
+  return err("Nicht gefunden.", 404);
+}
+
+async function createFromWeb(req: Request, directIp: string | null): Promise<Response> {
+  // mit Anhängen (base64) bis ca. 14 MB
+  const data = await body<Record<string, unknown>>(req, 15_000_000);
+  if (!data) return err("Nachricht oder Anhänge sind zu groß.", 413);
+  const lang: Lang = isLang(data.lang) ? data.lang : "de";
+  const subject = typeof data.subject === "string" ? oneLine(data.subject, MAX_SUBJECT) : "";
+  const text = typeof data.body === "string" ? cleanBody(data.body) : "";
+  const category: Category = isCategory(data.category) ? data.category : "anderes";
+  if (subject.length < 3) return err("Bitte einen Betreff eingeben (mindestens 3 Zeichen).", 400);
+  if (text.length < 10) return err("Bitte beschreibe das Problem etwas genauer (mindestens 10 Zeichen).", 400);
+  const meta = cleanMeta(data.meta, lang);
+  const parsed = parseFiles(data.files);
+  if ("error" in parsed) return err(parsed.error, 400);
+  const files = parsed.files;
+
+  // Spam-Schutz
+  const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+  const name = typeof data.name === "string" ? oneLine(data.name, MAX_NAME) : "";
+  if (!looksLikeEmail(email)) return err("Bitte eine gültige Mail-Adresse eingeben. Dorthin kommt die Antwort.", 400);
+  if (email === config.supportEmail.toLowerCase()) return err("Bitte deine eigene Mail-Adresse eingeben.", 400);
+  // Honigtopf: Menschen sehen das Feld nicht. So tun, als hätte es geklappt (Bots lernen nichts).
+  if (typeof data.website === "string" && data.website.trim()) {
+    console.info("support: Honigtopf ausgelöst");
+    return json({ id: null, number: null, access: null });
+  }
+  const bad = checkFormToken(data.form);
+  if (bad) {
+    console.info("support: Formular-Schein abgelehnt:", bad);
+    return err(bad === "zu schnell" ? "Das ging sehr schnell. Bitte kurz warten und noch einmal senden." : "Seite bitte neu laden und noch einmal senden.", 400);
+  }
+  if (countLinks(`${subject} ${text}`) > MAX_LINKS) return err(`Bitte höchstens ${MAX_LINKS} Links.`, 400);
+  if (!perIp.take(clientIp(req, directIp))) return err("Zu viele Anfragen von diesem Anschluss. Bitte in einer Stunde noch einmal.", 429);
+  if ((await recentFrom(email, "web")) >= MAX_WEB_TICKETS_PER_EMAIL) return err("Von dieser Adresse kamen heute schon mehrere Anfragen. Bitte warte auf unsere Antwort.", 429);
+  if (!anonGlobal.take("alle")) return err("Gerade kommen sehr viele Anfragen. Bitte später noch einmal.", 429);
+
+  const { ticket, accessToken, messageId } = await createTicket({ userId: null, email, name, subject, category, body: text, source: "web", meta, accessLink: true });
+  await saveFiles(ticket.id, messageId, files);
+  const mailed = await sendConfirmation(ticket, accessToken!);
+  void notifyAdmins(ticket, text, true, files.length);
+  return json({ id: ticket.id, number: ticket.number, access: accessToken, mailed });
+}
+
+async function customerReply(t: Ticket, name: string, raw: unknown): Promise<Response> {
+  const text = typeof raw === "string" ? cleanBody(raw) : "";
+  if (!text) return err("Bitte etwas schreiben.", 400);
+  if ((await recentMessages(t.id)) >= MAX_REPLIES_PER_DAY) return err("Heute schon sehr viele Nachrichten. Bitte morgen wieder.", 429);
+  if (countLinks(text) > MAX_LINKS) return err(`Bitte höchstens ${MAX_LINKS} Links.`, 400);
+  const { status } = await addMessage(t, { author: "customer", userId: null, authorName: name, body: text, via: "web" });
+  void notifyAdmins(t, text, false);
+  return json({ ok: true, status, messages: await publicMessages((await getTicket(t.id))!) });
+}
+
+async function handleAdmin(req: Request, url: URL, user: User): Promise<Response> {
+  const path = url.pathname;
+  const method = req.method;
+
+  // Textbausteine
+  if (path === "/api/admin/bausteine" && method === "GET") return json(await listSnippets());
+  if (path === "/api/admin/bausteine" && method === "POST") {
+    const r = await saveSnippet(await body(req, 50_000));
+    return "error" in r ? err(r.error, 400) : json(r.snippet);
+  }
+  const sm = path.match(/^\/api\/admin\/bausteine\/([^/]+)$/);
+  if (sm && method === "DELETE") {
+    if (!isUuid(sm[1])) return err("Textbaustein gibt es nicht.", 404);
+    await deleteSnippet(sm[1]);
+    return json({ ok: true });
+  }
+
+  // „Hat das geholfen?“: Zahlen je Artikel + Hinweise
+  if (path === "/api/admin/artikel-feedback" && method === "GET") {
+    const titles = new Map((await listArticles("de")).map((a) => [a.slug, a.title]));
+    const stats = await feedbackStats();
+    return json({
+      perArticle: stats.perArticle.map((r) => ({ ...r, title: titles.get(r.slug) ?? r.slug })),
+      comments: stats.comments.map((c) => ({ ...c, title: titles.get(c.slug) ?? c.slug })),
+    });
+  }
+
+  if (path === "/api/admin/anfragen" && method === "GET") {
+    const s = url.searchParams.get("status") ?? "open";
+    const status = s === "all" || isStatus(s) ? s : "open";
+    const rows = await adminList(status, (url.searchParams.get("q") ?? "").slice(0, 100));
+    return json({
+      counts: await counts(),
+      tickets: (rows as Record<string, unknown>[]).map((r) => ({
+        id: r.id,
+        number: r.number,
+        subject: r.subject,
+        category: r.category,
+        status: r.status,
+        source: r.source,
+        email: r.email,
+        name: r.name,
+        messages: r.messages,
+        preview: r.preview,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      })),
+    });
+  }
+
+  const m = path.match(/^\/api\/admin\/anfragen\/([^/]+)(\/antworten)?$/);
+  if (!m || !isUuid(m[1])) return err("Nicht gefunden.", 404);
+  const t = await getTicket(m[1]);
+  if (!t) return err("Anfrage gibt es nicht.", 404);
+
+  if (!m[2] && method === "GET") {
+    const files = await filesOf(t.id);
+    const messages = (await messagesOf(t.id, true)).map((x) => ({
+      id: x.id,
+      author: x.author,
+      name: x.author_name,
+      body: x.body,
+      via: x.via,
+      createdAt: x.created_at,
+      files: fileList(files, x.id),
+    }));
+    return json({ ticket: { ...publicTicket(t), name: t.name, meta: t.meta }, messages });
+  }
+
+  if (m[2] && method === "POST") {
+    const data = await body<{ body?: unknown; note?: unknown; close?: unknown }>(req, 100_000);
+    const text = typeof data?.body === "string" ? cleanBody(data.body) : "";
+    if (!text) return err("Bitte etwas schreiben.", 400);
+    const authorName = user.username;
+    if (data?.note === true) {
+      await addMessage(t, { author: "note", userId: user.id, authorName, body: text, via: "web" });
+      return json({ ok: true, notified: false });
+    }
+    const { status } = await addMessage(t, {
+      author: "support",
+      userId: user.id,
+      authorName,
+      body: text,
+      via: "web",
+      status: data?.close === true ? "closed" : "answered",
+    });
+    const notified = await notifyCustomer(t, text);
+    return json({ ok: true, status, notified });
+  }
+
+  if (!m[2] && method === "PATCH") {
+    const data = await body<{ status?: unknown; category?: unknown }>(req, 1_000);
+    if (isStatus(data?.status)) {
+      await setStatus(t.id, data.status);
+    }
+    if (isCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data.category} WHERE id = ${t.id}`;
+    return json({ ok: true });
+  }
+
+  // Spam: ganz löschen
+  if (!m[2] && method === "DELETE") {
+    await sql`DELETE FROM support.tickets WHERE id = ${t.id}`;
+    return json({ ok: true });
+  }
+
+  return err("Nicht gefunden.", 404);
+}

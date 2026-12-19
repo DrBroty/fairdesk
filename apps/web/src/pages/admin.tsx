@@ -1,0 +1,442 @@
+import { ChevronLeft, ExternalLink, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, ThumbsUp, Trash2, UserRound } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Header, Spinner } from "@/components/shell";
+import { categoryLabel, CATEGORIES, StatusBadge, type Status } from "@/components/status-badge";
+import { ask } from "@/components/confirm";
+import { ReplyBox, Thread, type Msg } from "@/components/thread";
+import { api } from "@/utils/api";
+import { useAuth } from "@/utils/auth";
+import { longDate, shortDate } from "@/utils/date";
+import { cn } from "@/utils/tw";
+
+// Support-Postfach (nur SUPPORT_ADMINS). Nur Deutsch: das nutzt nur der Betreiber.
+
+interface Row {
+  id: string;
+  number: number;
+  subject: string;
+  category: string;
+  status: Status;
+  source: "web" | "mail";
+  email: string;
+  name: string;
+  messages: number;
+  preview: string | null;
+  updatedAt: string;
+}
+
+interface Detail {
+  ticket: {
+    id: string;
+    number: number;
+    subject: string;
+    category: string;
+    status: Status;
+    source: "web" | "mail";
+    email: string;
+    name: string;
+    createdAt: string;
+    meta: { app?: string; build?: string; page?: string; lang?: string };
+  };
+  messages: Msg[];
+}
+
+type Filter = Status | "all";
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "open", label: "Offen" },
+  { id: "answered", label: "Beantwortet" },
+  { id: "closed", label: "Geschlossen" },
+  { id: "all", label: "Alle" },
+];
+
+interface Snippet {
+  id: string;
+  title: string;
+  body: string;
+}
+
+/** Vorname für {name} in Textbausteinen (ohne Namen: leer, dann bleibt „Hallo ,“ nicht stehen) */
+export function fillSnippet(body: string, name: string) {
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return first ? body.replaceAll("{name}", first) : body.replace(/[ \t]*\{name\}/g, "");
+}
+
+/** Knopf „Textbaustein“ im Antwort-Feld: Liste aufklappen, Klick fügt den Text ein */
+function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<Snippet[] | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    api<Snippet[]>("/api/admin/bausteine").then(setList).catch((e: Error) => toast.error(e.message));
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-medium">
+        <MessageSquareText className="size-4" /> Baustein
+      </button>
+      {open && (
+        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 overflow-hidden rounded-xl border border-border bg-background shadow-lg sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:mb-2 sm:w-80">
+          {list === null ? (
+            <Spinner />
+          ) : list.length === 0 ? (
+            <p className="p-4 text-[15px] text-muted-foreground">Noch keine Textbausteine.</p>
+          ) : (
+            <ul className="max-h-72 overflow-y-auto py-1">
+              {list.map((sn) => (
+                <li key={sn.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      insert(fillSnippet(sn.body, name));
+                      setOpen(false);
+                    }}
+                    className="block w-full px-4 py-2.5 text-left hover:bg-secondary"
+                  >
+                    <span className="block truncate font-semibold">{sn.title}</span>
+                    <span className="line-clamp-1 text-sm text-muted-foreground">{sn.body}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/admin/bausteine" className="block border-t border-border px-4 py-2.5 text-[15px] font-medium text-blue underline underline-offset-2 hover:bg-secondary">
+            Bausteine verwalten
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Kleine Leiste über der Liste: Textbausteine, Artikel-Feedback */
+export function AdminTools() {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Link to="/admin/bausteine" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
+        <MessageSquareText className="size-4" /> Textbausteine
+      </Link>
+      <Link to="/admin/artikel" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
+        <ThumbsUp className="size-4" /> Artikel-Feedback
+      </Link>
+    </div>
+  );
+}
+
+function List({ activeId, filter, setFilter, q, setQ, reloadKey }: { activeId?: string; filter: Filter; setFilter: (f: Filter) => void; q: string; setQ: (s: string) => void; reloadKey: number }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let stop = false;
+    const load = () =>
+      api<{ tickets: Row[]; counts: Record<string, number> }>(`/api/admin/anfragen?status=${filter}&q=${encodeURIComponent(q)}`)
+        .then((r) => {
+          if (stop) return;
+          setRows(r.tickets);
+          setCounts(r.counts);
+        })
+        .catch((e: Error) => toast.error(e.message));
+    const timer = setTimeout(load, q ? 250 : 0);
+    const poll = setInterval(() => document.visibilityState === "visible" && void load(), 30_000);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+    };
+  }, [filter, q, reloadKey]);
+
+  return (
+    <div className="flex min-h-0 flex-col">
+      <div className="space-y-2 border-b border-border p-3">
+        <AdminTools />
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Nummer, Betreff, Adresse"
+            aria-label="Anfragen durchsuchen"
+            className="w-full rounded-xl border border-border bg-secondary py-2 pl-9 pr-3 text-[16px] outline-none focus:border-blue focus:bg-background"
+          />
+        </div>
+        <div className="flex gap-1 overflow-x-auto" role="tablist">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={cn("shrink-0 rounded-md px-2.5 py-1.5 text-sm font-semibold", filter === f.id ? "bg-blue text-blue-foreground" : "text-muted-foreground hover:bg-secondary")}
+            >
+              {f.label}
+              {f.id !== "all" && counts[f.id] ? <span className="ml-1 opacity-80">{counts[f.id]}</span> : null}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {rows === null ? (
+          <Spinner />
+        ) : rows.length === 0 ? (
+          <div className="p-8 text-center text-muted-foreground">
+            <Inbox className="mx-auto size-8" />
+            <p className="mt-2">Nichts hier.</p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {rows.map((r) => (
+              <li key={r.id}>
+                <Link to={`/admin/${r.id}`} className={cn("block px-4 py-3 hover:bg-secondary", activeId === r.id && "bg-secondary")}>
+                  <span className="flex items-center gap-2">
+                    {r.status === "open" && <span className="size-2.5 shrink-0 rounded-md bg-orange" aria-label="offen" />}
+                    <span className="min-w-0 flex-1 truncate font-semibold">{r.name || r.email}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{shortDate(r.updatedAt)}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-[15px]">
+                    <span className="text-muted-foreground tabular-nums">#{r.number}</span> {r.subject}
+                  </span>
+                  <span className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
+                    {r.source === "mail" && <Mail className="mr-1 inline size-3.5 align-[-2px]" />}
+                    {r.preview}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const navigate = useNavigate();
+  const [data, setData] = useState<Detail | null>(null);
+  const [note, setNote] = useState(false);
+
+  const load = useCallback(() => {
+    api<Detail>(`/api/admin/anfragen/${id}`)
+      .then((d) => {
+        setData(d);
+        document.title = `#${d.ticket.number} · Support-Postfach`;
+      })
+      .catch((e: Error) => toast.error(e.message));
+  }, [id]);
+
+  useEffect(() => {
+    setData(null);
+    setNote(false);
+    load();
+  }, [load]);
+
+  async function send(text: string, close = false) {
+    try {
+      const r = await api<{ notified: boolean }>(`/api/admin/anfragen/${id}/antworten`, { json: { body: text, note, close } });
+      if (note) toast.success("Notiz gespeichert.");
+      else if (r.notified) toast.success(`Gesendet an ${data?.ticket.email}.`);
+      else toast.warning("Gespeichert, aber die Mail ging nicht raus. Siehe Server-Log.");
+      load();
+      onChanged();
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+  }
+
+  // optimistisch (DESIGN.md Abschnitt 7): Status/Thema sofort, bei Fehler lädt der Stand vom Server neu
+  async function patch(change: { status?: Status; category?: string }) {
+    setData((d) => (d ? { ...d, ticket: { ...d.ticket, ...change } } : d));
+    try {
+      await api(`/api/admin/anfragen/${id}`, { method: "PATCH", json: change });
+      load();
+      onChanged();
+    } catch (e) {
+      toast.error((e as Error).message);
+      load();
+    }
+  }
+
+  async function remove() {
+    const ok = await ask({
+      title: `Anfrage #${data?.ticket.number} löschen?`,
+      text: "Sie wird ganz gelöscht (z. B. Spam). Das geht nicht rückgängig.",
+      confirmLabel: "Endgültig löschen",
+      cancelLabel: "Abbrechen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/admin/anfragen/${id}`, { method: "DELETE" });
+      toast.success("Gelöscht.");
+      onChanged();
+      navigate("/admin", { replace: true });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  if (!data) return <Spinner />;
+  const tk = data.ticket;
+  const meta = [tk.meta.app && `App: ${tk.meta.app}`, tk.meta.build && `Build: ${tk.meta.build}`, tk.meta.lang === "en" && "Sprache: Englisch"].filter(Boolean);
+
+  return (
+    <div className="w-full px-4 py-4 sm:px-6 lg:px-8">
+      <Link to="/admin" className="-ml-1 mb-2 inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[15px] font-medium text-blue hover:bg-secondary lg:hidden">
+        <ChevronLeft className="size-4" /> Postfach
+      </Link>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+        <h1 className="min-w-0 flex-1 basis-60 text-2xl font-bold leading-tight tracking-tight">{tk.subject}</h1>
+        <StatusBadge status={tk.status} admin className="mt-1.5" />
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">#{tk.number} · {longDate(tk.createdAt)} · {tk.source === "mail" ? "per Mail" : "über die Seite"}</p>
+
+      <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-secondary p-4 text-[15px] sm:grid-cols-2">
+        <div className="flex min-w-0 items-start gap-2">
+          <UserRound className="mt-0.5 size-4 shrink-0" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{tk.name || "Ohne Namen"}</p>
+            <a href={`mailto:${tk.email}`} className="block truncate text-blue hover:underline">{tk.email}</a>
+            <p className="text-sm text-muted-foreground">Antwort geht per Mail</p>
+          </div>
+        </div>
+        <div className="min-w-0 space-y-2">
+          <label className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-sm text-muted-foreground">Thema</span>
+            <select value={tk.category} onChange={(e) => void patch({ category: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
+              {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label()}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-sm text-muted-foreground">Status</span>
+            <select value={tk.status} onChange={(e) => void patch({ status: e.target.value as Status })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
+              <option value="open">Offen</option>
+              <option value="answered">Beantwortet</option>
+              <option value="closed">Geschlossen</option>
+            </select>
+          </label>
+        </div>
+        {(meta.length > 0 || tk.meta.page) && (
+          <p className="text-sm text-muted-foreground sm:col-span-2">
+            {meta.join(" · ")}
+            {tk.meta.page && <> · Seite: <span className="break-all">{tk.meta.page}</span></>}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-6">
+        <Thread messages={data.messages} admin customerName={tk.name || tk.email} />
+      </div>
+
+      <div className="mt-6">
+        <ReplyBox onSend={(text) => send(text)} placeholder={note ? "Interne Notiz (sieht nur der Support) …" : "Antwort an die Person …"} sendLabel={note ? "Notiz speichern" : "Senden"}>
+          {(text, clear, busy, setBusy, insert) => (
+            <>
+              <button
+                type="button"
+                onClick={() => setNote((n) => !n)}
+                aria-pressed={note}
+                className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-medium", note ? "border border-transparent bg-orange text-black" : "btn-outline")}
+              >
+                <Lock className="size-4" /> Notiz
+              </button>
+              <div className="mr-auto">
+                <SnippetMenu name={tk.name} insert={insert} />
+              </div>
+              {!note && (
+                <button
+                  type="button"
+                  disabled={!text.trim() || busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    if (await send(text, true)) clear();
+                    setBusy(false);
+                  }}
+                  className="flex items-center gap-1.5 btn-secondary rounded-md px-4 py-2 font-semibold disabled:opacity-50"
+                >
+                  <Send className="size-4" /> Senden & schließen
+                </button>
+              )}
+            </>
+          )}
+        </ReplyBox>
+        <p className="mt-2 px-1 text-sm text-muted-foreground">
+          {note ? "Notizen gehen nicht raus." : `Geht als Mail von support@ an ${tk.email}. Antworten darauf landen wieder hier.`}
+        </p>
+      </div>
+
+      <div className="mt-8 flex flex-wrap gap-2 border-t border-border pt-4">
+        {tk.status === "closed" ? (
+          <button type="button" onClick={() => void patch({ status: "open" })} className="flex items-center gap-1.5 btn-secondary rounded-md px-3 py-2 font-medium">
+            <RotateCcw className="size-4" /> Wieder öffnen
+          </button>
+        ) : (
+          <button type="button" onClick={() => void patch({ status: "closed" })} className="flex items-center gap-1.5 btn-secondary rounded-md px-3 py-2 font-medium">
+            Schließen ohne Antwort
+          </button>
+        )}
+        <button type="button" onClick={() => void remove()} className="ml-auto flex items-center gap-1.5 btn-danger rounded-md px-3 py-2 font-medium">
+          <Trash2 className="size-4" /> Löschen (Spam)
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function Admin() {
+  const { id } = useParams();
+  const { state } = useAuth();
+  const [filter, setFilter] = useState<Filter>("open");
+  const [q, setQ] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const isAdmin = state.status === "in" && state.user.admin;
+  useEffect(() => {
+    if (!id) document.title = "Support-Postfach";
+  }, [id]);
+
+  if (state.status === "loading") return <Spinner />;
+  if (state.status !== "in" || !state.user.admin) {
+    return (
+      <div className="flex min-h-full flex-col">
+        <Header />
+        <p className="p-10 text-center text-lg font-semibold">Nur für den Support. <Link to="/anmelden" className="text-blue underline underline-offset-4">Anmelden</Link></p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <Header />
+      <div className="flex min-h-0 w-full flex-1">
+        <aside className={cn("min-h-0 w-full border-border lg:flex lg:w-[22rem] lg:shrink-0 lg:flex-col lg:border-x", id ? "hidden" : "flex flex-col")}>
+          <List activeId={id} filter={filter} setFilter={setFilter} q={q} setQ={setQ} reloadKey={reloadKey} />
+        </aside>
+        <section className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] lg:border-r lg:border-border", !id && "hidden lg:block")}>
+          {id ? (
+            <TicketView key={id} id={id} onChanged={() => setReloadKey((k) => k + 1)} />
+          ) : (
+            <div className="grid h-full place-items-center p-10 text-muted-foreground">
+              <p>Anfrage links auswählen.</p>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

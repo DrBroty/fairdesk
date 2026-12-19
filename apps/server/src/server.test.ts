@@ -1,0 +1,530 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { SQL } from "bun";
+
+// Ganzer Server gegen echte Postgres-Datenbank (lokal: TEST_DATABASE_URL, CI: Service "postgres").
+// Ausgehende Mails landen über MAIL_OUTBOX_URL in einem kleinen Fake-Server (nur außerhalb von Produktion).
+const DB = process.env.TEST_DATABASE_URL || "postgres://support:support@localhost:5432/supporttest";
+const SECRET = "s".repeat(40);
+const ADMIN_KEY = "k".repeat(40);
+const KEY = Buffer.alloc(32, 7).toString("base64");
+const KEY2 = Buffer.alloc(32, 9).toString("base64");
+const ADMIN = "admin@example.test";
+const PORT = 3700 + Math.floor(Math.random() * 500);
+const BASE = `http://localhost:${PORT}`;
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4a10000000049454e44ae426082", "hex");
+
+let fake: ReturnType<typeof Bun.serve>;
+let proc: ReturnType<typeof Bun.spawn>;
+const sent: { to: string; subject: string; text: string }[] = [];
+
+beforeAll(async () => {
+  const sql = new SQL(DB);
+  await sql.unsafe("DROP SCHEMA IF EXISTS support CASCADE");
+  await sql.close();
+
+  fake = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (url.pathname === "/outbox") {
+        sent.push((await req.json()) as (typeof sent)[number]);
+        return Response.json({ ok: true });
+      }
+      // Statusseite (Uptime Kuma): ein Dienst ist ausgefallen
+      if (url.pathname === "/api/status-page/test") {
+        return Response.json({ incidents: [], publicGroupList: [{ name: "Acme", monitorList: [{ id: 1, name: "App" }, { id: 2, name: "Seite" }] }] });
+      }
+      if (url.pathname === "/api/status-page/heartbeat/test") return Response.json({ heartbeatList: { "1": [{ status: 1 }, { status: 0 }], "2": [{ status: 1 }] } });
+      return new Response("nf", { status: 404 });
+    },
+  });
+
+  proc = Bun.spawn(["bun", "src/main.ts"], {
+    cwd: `${import.meta.dir}/..`,
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      DATABASE_URL: DB,
+      PUBLIC_URL: BASE,
+      NODE_ENV: "test",
+      INTERN_SECRET: SECRET,
+      DATA_KEY: KEY,
+      DATA_INDEX_KEY: KEY2,
+      SUPPORT_ADMIN_KEY: ADMIN_KEY,
+      SUPPORT_ADMINS: ADMIN,
+      MAIL_OUTBOX_URL: `http://localhost:${fake.port}/outbox`,
+      SUPPORT_IP_LIMIT: "100",
+      WEB_DIST: "/nicht-da",
+      PRODUCT_NAME: "Acme",
+      SUPPORT_EMAIL: "support@example.com",
+      STATUS_URL: "https://status.example.com",
+      STATUS_SOURCE: `http://localhost:${fake.port}/status/test`,
+      SUPPORT_REMIND_HOURS: "0",
+    },
+    stdout: "ignore",
+    stderr: "inherit",
+  });
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/health`)).ok) return;
+    } catch {
+      /* startet noch */
+    }
+    await Bun.sleep(100);
+  }
+  throw new Error("Server startet nicht");
+});
+
+afterAll(() => {
+  proc?.kill();
+  fake?.stop(true);
+});
+
+// Antworten im Test locker typisiert (json() ist sonst unknown)
+type Res = Omit<Response, "json"> & { json(): Promise<any> };
+
+const call = (path: string, init: { method?: string; cookie?: string; json?: unknown; origin?: string | null } = {}) =>
+  fetch(`${BASE}${path}`, {
+    method: init.method ?? (init.json !== undefined ? "POST" : "GET"),
+    headers: {
+      "content-type": "application/json",
+      ...(init.origin === null ? {} : { origin: init.origin ?? BASE }),
+      ...(init.cookie ? { cookie: init.cookie } : {}),
+    },
+    body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+  }) as Promise<Res>;
+
+const cookieOf = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith("support_session="))!.split(";")[0]!;
+
+/** Anmelden über den Notzugang (schnell, ohne Mail) → Cookie */
+async function login() {
+  const res = await call("/api/auth/schluessel", { json: { key: ADMIN_KEY } });
+  expect(res.status).toBe(200);
+  return { cookie: cookieOf(res) };
+}
+
+/** Anmelde-Link anfordern, aus der Mail den Code holen, einlösen → Cookie */
+async function loginPerLink() {
+  const before = sent.length;
+  expect((await call("/api/auth/link", { json: { email: ADMIN } })).status).toBe(200);
+  await Bun.sleep(100);
+  const mail = sent.slice(before).find((m) => m.to === ADMIN)!;
+  const code = mail.text.match(/#code=([\w-]+)/)![1]!;
+  const res = await call("/api/auth/redeem", { json: { code } });
+  expect(res.status).toBe(200);
+  return { cookie: cookieOf(res), code };
+}
+
+/** Formular-Schein wie der Server (vor 10 s ausgestellt) */
+function oldFormToken(ageMs = 10_000) {
+  const ts = String(Date.now() - ageMs);
+  return `${ts}.${new Bun.CryptoHasher("sha256", `support-form:${SECRET}`).update(ts).digest("base64url")}`;
+}
+
+const raw = (p: { from: string; subject: string; body: string; headers?: string[] }) =>
+  [`From: ${p.from}`, "To: support@example.com", `Subject: ${p.subject}`, ...(p.headers ?? []), "Content-Type: text/plain; charset=utf-8", "", p.body].join("\r\n");
+
+const inbound = (email: string, secret = SECRET, extra: Record<string, unknown> = {}) =>
+  fetch(`${BASE}/api/intern/mail`, { method: "POST", headers: { authorization: secret, "content-type": "application/json" }, body: JSON.stringify({ email, from: "x@y.de", to: "support@example.com", ...extra }) }) as Promise<Res>;
+
+describe("öffentlich", () => {
+  test("health + config", async () => {
+    expect((await (await call("/api/health")).json()).ok).toBe(true);
+    const c = await (await call("/api/config")).json();
+    expect(c).toMatchObject({ supportEmail: "support@example.com", statusUrl: "https://status.example.com" });
+  });
+
+  test("Artikel: Liste, einzeln, Englisch, Suche", async () => {
+    const list = await (await call("/api/artikel")).json();
+    expect(list.length).toBeGreaterThan(0);
+    const a = await (await call(`/api/artikel/${list[0].slug}`)).json();
+    expect(a.title).toBeTruthy();
+    expect((await call("/api/artikel/gibts-nicht")).status).toBe(404);
+    expect((await call("/api/artikel?lang=en")).status).toBe(200);
+    expect((await (await call("/api/suche?q=passwort")).json()).length).toBeGreaterThan(0);
+  });
+
+  test("/api/me ohne Anmeldung, Postfach gesperrt", async () => {
+    expect((await (await call("/api/me")).json()).user).toBeNull();
+    expect((await call("/api/admin/anfragen")).status).toBe(401);
+  });
+});
+
+describe("Admin-Anmeldung", () => {
+  test("Link per Mail: nur für Admin-Adressen, einmal nutzbar", async () => {
+    const before = sent.length;
+    // fremde Adresse: gleiche Antwort, aber keine Mail
+    expect((await call("/api/auth/link", { json: { email: "fremd@example.test" } })).status).toBe(200);
+    await Bun.sleep(100);
+    expect(sent.length).toBe(before);
+    expect((await call("/api/auth/link", { json: { email: "kaputt" } })).status).toBe(400);
+
+    const { cookie, code } = await loginPerLink();
+    const me = await (await call("/api/me", { cookie })).json();
+    expect(me.user).toMatchObject({ username: "admin", email: ADMIN, admin: true });
+    // zweites Einlösen geht nicht
+    expect((await call("/api/auth/redeem", { json: { code } })).status).toBe(401);
+    expect((await call("/api/auth/redeem", { json: { code: "falsch" } })).status).toBe(401);
+    // ohne eigenen Origin nichts ändern
+    expect((await call("/api/auth/link", { json: { email: ADMIN }, origin: "https://boese.example" })).status).toBe(403);
+    // abmelden
+    await call("/api/auth/logout", { cookie, json: {} });
+    expect((await (await call("/api/me", { cookie })).json()).user).toBeNull();
+  });
+
+  test("Notzugang mit Schlüssel", async () => {
+    expect((await call("/api/auth/schluessel", { json: { key: "falsch" } })).status).toBe(401);
+    const r = await call("/api/auth/schluessel", { json: { key: ADMIN_KEY } });
+    expect(r.status).toBe(200);
+    expect((await (await call("/api/me", { cookie: cookieOf(r) })).json()).user.email).toBe(ADMIN);
+  });
+});
+
+describe("Problem melden ohne Konto", () => {
+  const form = { subject: "Kann mich nicht anmelden", body: "Seit heute geht das Anmelden nicht mehr.", category: "anmeldung", name: "Tim" };
+  let access = "";
+  let ticketId = "";
+  let number = 0;
+
+  test("ohne Origin abgelehnt (CSRF)", async () => {
+    expect((await call("/api/anfragen", { json: { ...form, email: "tim@example.com", form: oldFormToken() }, origin: null })).status).toBe(403);
+    expect((await call("/api/anfragen", { json: { ...form, email: "tim@example.com", form: oldFormToken() }, origin: "https://boese.de" })).status).toBe(403);
+  });
+
+  test("Adresse fehlt / Schein fehlt / zu schnell / zu viele Links", async () => {
+    expect((await call("/api/anfragen", { json: { ...form, form: oldFormToken() } })).status).toBe(400);
+    expect((await call("/api/anfragen", { json: { ...form, email: "tim@example.com" } })).status).toBe(400);
+    const fresh = ((await (await call("/api/formular")).json()) as { token: string }).token;
+    const fast = await call("/api/anfragen", { json: { ...form, email: "tim@example.com", form: fresh } });
+    expect(fast.status).toBe(400);
+    expect((await fast.json()).error).toContain("schnell");
+    const links = await call("/api/anfragen", { json: { ...form, body: "https://a.de https://b.de https://c.de https://d.de", email: "tim@example.com", form: oldFormToken() } });
+    expect(links.status).toBe(400);
+    const fake2 = oldFormToken().replace(/.$/, (c) => (c === "A" ? "B" : "A"));
+    expect((await call("/api/anfragen", { json: { ...form, email: "tim@example.com", form: fake2 } })).status).toBe(400);
+    // eigene Support-Adresse ist kein Absender
+    expect((await call("/api/anfragen", { json: { ...form, email: "support@example.com", form: oldFormToken() } })).status).toBe(400);
+  });
+
+  test("Honigtopf: tut so, als ob, legt aber nichts an", async () => {
+    const before = sent.length;
+    const r = await call("/api/anfragen", { json: { ...form, email: "bot@example.com", website: "http://spam", form: oldFormToken() } });
+    expect(r.status).toBe(200);
+    expect((await r.json()).id).toBeNull();
+    expect(sent.length).toBe(before);
+  });
+
+  test("anlegen: Bestätigung mit Link, Hinweis an Admin", async () => {
+    const r = await call("/api/anfragen", { json: { ...form, email: "Tim@Example.com", form: oldFormToken(), meta: { app: "mein", build: "abc1234" } } });
+    expect(r.status).toBe(200);
+    const d = (await r.json()) as { id: string; number: number; access: string; mailed: boolean };
+    expect(d.number).toBeGreaterThanOrEqual(1001);
+    expect(d.mailed).toBe(true);
+    access = d.access;
+    ticketId = d.id;
+    number = d.number;
+    const mailOut = sent.find((m) => m.to === "tim@example.com")!;
+    expect(mailOut.subject).toContain(`[#${number}]`);
+    expect(mailOut.text).toContain(`/anfrage#${access}`);
+    // eigener Text des Absenders steht NICHT in der Bestätigung (niemand kann über uns Text verschicken)
+    expect(mailOut.text).not.toContain("Seit heute");
+    await Bun.sleep(100);
+    expect(sent.some((m) => m.to === ADMIN && m.subject.includes(`#${number}`))).toBe(true);
+  });
+
+  test("lesen und antworten über den Link", async () => {
+    const d = await (await call("/api/anfrage/lesen", { json: { token: access } })).json();
+    expect(d.ticket.subject).toBe(form.subject);
+    expect(d.messages).toHaveLength(1);
+    expect((await call("/api/anfrage/lesen", { json: { token: "falsch" } })).status).toBe(404);
+    const a = await call("/api/anfrage/antworten", { json: { token: access, body: "Noch was: Handy ist ein iPhone." } });
+    expect(a.status).toBe(200);
+    expect((await a.json()).messages).toHaveLength(2);
+  });
+
+  test("Kunde meldet sich per Mail-Link an: nur eigene Anfragen, nie das Postfach", async () => {
+    const before = sent.length;
+    expect((await call("/api/auth/link", { json: { email: "tim@example.com" } })).status).toBe(200);
+    await Bun.sleep(100);
+    const mail = sent.slice(before).find((m) => m.to === "tim@example.com")!;
+    expect(mail.text).toContain("#code=");
+    const res = await call("/api/auth/redeem", { json: { code: mail.text.match(/#code=([\w-]+)/)![1]! } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).admin).toBe(false);
+    const cookie = cookieOf(res);
+    expect((await (await call("/api/me", { cookie })).json()).user).toMatchObject({ email: "tim@example.com", admin: false });
+    const list = await (await call("/api/meine/anfragen", { cookie })).json();
+    expect(list.tickets.map((t: { id: string }) => t.id)).toContain(ticketId);
+    const one = await (await call("/api/meine/lesen", { cookie, json: { id: ticketId } })).json();
+    expect(one.ticket.number).toBe(number);
+    expect((await call("/api/meine/antworten", { cookie, json: { id: ticketId, body: "Danke, ich habe noch ein Foto." } })).status).toBe(200);
+    // Postfach bleibt zu
+    expect((await call("/api/admin/anfragen", { cookie })).status).toBe(403);
+    expect((await call("/api/admin/bausteine", { cookie })).status).toBe(403);
+    // andere Adresse (Admin) sieht diese Anfrage über „meine“ nicht
+    const other = await call("/api/auth/schluessel", { json: { key: ADMIN_KEY } });
+    expect((await call("/api/meine/lesen", { cookie: cookieOf(other), json: { id: ticketId } })).status).toBe(404);
+  });
+
+  test("Admin antwortet → echte Mail an die Adresse, Notiz bleibt intern", async () => {
+    const { cookie } = await login();
+    expect((await call(`/api/admin/anfragen/${ticketId}/antworten`, { cookie, json: { body: "Nur intern", note: true } })).status).toBe(200);
+    const r = await call(`/api/admin/anfragen/${ticketId}/antworten`, { cookie, json: { body: "Bitte einmal neu laden." } });
+    expect(await r.json()).toMatchObject({ ok: true, status: "answered", notified: true });
+    const reply = sent.find((m) => m.subject === `Re: [#${number}] ${form.subject}`)!;
+    expect(reply.text).toContain("Bitte einmal neu laden.");
+    const d = await (await call("/api/anfrage/lesen", { json: { token: access } })).json();
+    expect(d.ticket.status).toBe("answered");
+    expect(d.messages.map((m: { body: string }) => m.body)).not.toContain("Nur intern");
+    const adminView = await (await call(`/api/admin/anfragen/${ticketId}`, { cookie })).json();
+    expect(adminView.messages.map((m: { author: string }) => m.author)).toEqual(["customer", "customer", "customer", "note", "support"]);
+    const list = await (await call(`/api/admin/anfragen?status=all&q=%23${number}`, { cookie })).json();
+    expect(list.tickets.map((t: { id: string }) => t.id)).toEqual([ticketId]);
+  });
+
+  test("höchstens 3 Anfragen je Adresse und Tag", async () => {
+    for (let i = 0; i < 3; i++) expect((await call("/api/anfragen", { json: { ...form, email: "viel@example.com", form: oldFormToken() } })).status).toBe(200);
+    expect((await call("/api/anfragen", { json: { ...form, email: "viel@example.com", form: oldFormToken() } })).status).toBe(429);
+  });
+});
+
+describe("Mails an support@", () => {
+  test("falscher Schlüssel", async () => {
+    expect((await inbound(raw({ from: "a@b.de", subject: "x", body: "y" }), "falsch")).status).toBe(401);
+  });
+
+  test("neue Anfrage, Antwort mit [#Nummer], fremder Absender, Abwesenheitsnotiz", async () => {
+    const r = await (await inbound(raw({ from: "Lena <lena@gmx.de>", subject: "Frage zum Urlaub", body: "Wo trage ich Urlaub ein?" }))).json();
+    expect(r).toMatchObject({ ok: true, action: "created", keepCopy: false });
+    const n = r.number as number;
+
+    const reply = await (
+      await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] Frage zum Urlaub`, body: "Danke!\n\nAm Mo., 30. Nov. 2026 um 12:00 schrieb support@example.com:\n> Alte Nachricht" }), SECRET, { dmarc: "pass" })
+    ).json();
+    expect(reply).toMatchObject({ action: "replied", number: n });
+
+    // ohne DMARC-Prüfung zählt nur ein passender Umschlag-Absender (gleiche Domain) …
+    const spoofed = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "Ich tue nur so" }), SECRET, { from: "angreifer@boese.example" })).json();
+    expect(spoofed).toMatchObject({ action: "ignored", reason: "Absender nicht geprüft (DMARC)" });
+    // … ein Reply-To auf die Kundin reicht nicht …
+    const replyTo = await (
+      await inbound(raw({ from: "fremd@gmx.de", subject: `Re: [#${n}] x`, body: "Mitlesen über Reply-To", headers: ["Reply-To: lena@gmx.de"] }), SECRET, { dmarc: "pass" })
+    ).json();
+    expect(replyTo.action).toBe("created");
+    expect(replyTo.number).not.toBe(n);
+    // … DMARC fail / none / null wird verworfen, auch wenn der Umschlag passt
+    for (const dmarc of ["fail", "none", null]) {
+      const r2 = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "x" }), SECRET, { from: "lena@gmx.de", dmarc })).json();
+      expect(r2.action).toBe("ignored");
+    }
+    // zwei From-Zeilen, selbst mit pass: nein
+    const zwei = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "x", headers: ["From: angreifer@boese.example"] }), SECRET, { dmarc: "pass" })).json();
+    expect(zwei.action).toBe("ignored");
+    // headerFrom passt nicht zur From-Adresse: nein
+    const anders = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "x" }), SECRET, { dmarc: "pass", headerFrom: "angreifer@boese.example" })).json();
+    expect(anders.action).toBe("ignored");
+
+    const auto = await (await inbound(raw({ from: "lena@gmx.de", subject: `Abwesend: [#${n}]`, body: "Bin im Urlaub", headers: ["Auto-Submitted: auto-replied"] }))).json();
+    expect(auto).toMatchObject({ action: "ignored", keepCopy: true });
+
+    const { cookie } = await login();
+    const list = await (await call(`/api/admin/anfragen?status=all&q=%23${n}`, { cookie })).json();
+    const t = await (await call(`/api/admin/anfragen/${list.tickets[0].id}`, { cookie })).json();
+    expect(t.ticket.subject).toBe("Frage zum Urlaub");
+    expect(t.messages.map((m: { body: string }) => m.body)).toEqual(["Wo trage ich Urlaub ein?", "Danke!"]);
+    expect(t.messages[1].via).toBe("mail");
+
+    await call(`/api/admin/anfragen/${list.tickets[0].id}/antworten`, { cookie, json: { body: "Unter Urlaub." } });
+    expect(sent.some((m) => m.to === "lena@gmx.de" && m.subject.includes(`[#${n}]`))).toBe(true);
+
+    // Spam löschen
+    expect((await call(`/api/admin/anfragen/${list.tickets[0].id}`, { cookie, method: "DELETE" })).status).toBe(200);
+    expect((await call(`/api/admin/anfragen/${list.tickets[0].id}`, { cookie })).status).toBe(404);
+  });
+
+  test("Anhänge: Anfrage + Kopie beim Betreiber", async () => {
+    const mime = [
+      "From: max@web.de", "To: support@example.com", "Subject: Screenshot", "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="b"', "", "--b", "Content-Type: text/plain; charset=utf-8", "", "Siehe Bild.",
+      "--b", 'Content-Type: image/png; name="bild.png"', 'Content-Disposition: attachment; filename="bild.png"',
+      "Content-Transfer-Encoding: base64", "", "iVBORw0KGgo=", "--b--", "",
+    ].join("\r\n");
+    expect(await (await inbound(mime)).json()).toMatchObject({ action: "created", keepCopy: true });
+  });
+});
+
+describe("Anhänge im Formular", () => {
+  const base = { email: "bild@example.com", name: "Bild" };
+  test("Bild hochladen, Typ wird geprüft", async () => {
+    const bad = await call("/api/anfragen", {
+      json: { ...base, subject: "Bild kaputt", body: "Siehe Anhang bitte", form: oldFormToken(), files: [{ name: "x.svg", data: Buffer.from("<svg onload=alert(1)>").toString("base64") }] },
+    });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toContain("Nur Bilder");
+
+    const r = await (await call("/api/anfragen", { json: { ...base, subject: "Bild dabei", body: "Siehe Anhang bitte", form: oldFormToken(), files: [{ name: "screen.png", data: PNG.toString("base64") }] } })).json();
+    const t = await (await call("/api/anfrage/lesen", { json: { token: r.access } })).json();
+    const f = t.messages[0].files[0];
+    expect(f).toMatchObject({ name: "screen.png", type: "image/png", size: PNG.length });
+    const got = await fetch(`${BASE}${f.url}`);
+    expect(got.headers.get("content-type")).toBe("image/png");
+    expect(got.headers.get("content-security-policy")).toContain("sandbox");
+    expect(Buffer.from(await got.arrayBuffer()).equals(PNG)).toBe(true);
+    expect((await fetch(`${BASE}/api/dateien/falsch-falsch-falsch-falsch`)).status).toBe(404);
+    await Bun.sleep(100);
+    expect(sent.some((m) => m.to === ADMIN && m.subject.includes("Bild dabei") && m.text.includes("Anhänge: 1"))).toBe(true);
+  });
+
+  test("zu viele oder zu große Anhänge", async () => {
+    const four = Array.from({ length: 4 }, () => ({ name: "a.png", data: PNG.toString("base64") }));
+    expect((await call("/api/anfragen", { json: { ...base, subject: "Viele", body: "Viele Bilder hier", form: oldFormToken(), files: four } })).status).toBe(400);
+    const big = Buffer.alloc(6 * 1024 * 1024);
+    PNG.copy(big);
+    expect((await call("/api/anfragen", { json: { ...base, subject: "Groß", body: "Großes Bild hier", form: oldFormToken(), files: [{ name: "a.png", data: big.toString("base64") }] } })).status).toBe(400);
+  });
+});
+
+describe("Textbausteine", () => {
+  test("anlegen, ändern, löschen, nur angemeldet", async () => {
+    expect((await call("/api/admin/bausteine")).status).toBe(401);
+    const { cookie } = await login();
+    expect((await call("/api/admin/bausteine", { cookie, json: { title: "", body: "x" } })).status).toBe(400);
+    const s1 = await (await call("/api/admin/bausteine", { cookie, json: { title: "Passwort", body: "Hallo {name}, nutze „Passwort vergessen“." } })).json();
+    expect(s1.title).toBe("Passwort");
+    await call("/api/admin/bausteine", { cookie, json: { id: s1.id, title: "Reset", body: "Neu" } });
+    let list = await (await call("/api/admin/bausteine", { cookie })).json();
+    expect(list.find((x: { id: string }) => x.id === s1.id)).toMatchObject({ title: "Reset", body: "Neu" });
+    expect((await call(`/api/admin/bausteine/${s1.id}`, { cookie, method: "DELETE" })).status).toBe(200);
+    list = await (await call("/api/admin/bausteine", { cookie })).json();
+    expect(list.some((x: { id: string }) => x.id === s1.id)).toBe(false);
+  });
+});
+
+describe("Hat das geholfen?", () => {
+  test("Ja/Nein ohne Anmeldung, Hinweis nur bei Nein, Zahlen für den Support", async () => {
+    const slug = ((await (await call("/api/artikel")).json()) as { slug: string }[])[0]!.slug;
+    expect((await call(`/api/artikel/${slug}/feedback`, { json: { helpful: true } })).status).toBe(200);
+    expect((await call(`/api/artikel/${slug}/feedback`, { json: { helpful: false, comment: "Wo ist der Knopf?" } })).status).toBe(200);
+    expect((await call(`/api/artikel/${slug}/feedback`, { json: { helpful: true, comment: "wird ignoriert" } })).status).toBe(200);
+    expect((await call("/api/artikel/gibts-nicht/feedback", { json: { helpful: true } })).status).toBe(404);
+    expect((await call(`/api/artikel/${slug}/feedback`, { json: { helpful: "ja" } })).status).toBe(400);
+    expect((await call(`/api/artikel/${slug}/feedback`, { json: { helpful: true }, origin: "https://boese.example" })).status).toBe(403);
+
+    const { cookie } = await login();
+    const st = await (await call("/api/admin/artikel-feedback", { cookie })).json();
+    expect(st.perArticle.find((r: { slug: string }) => r.slug === slug)).toMatchObject({ yes: 2, no: 1 });
+    expect(st.comments.map((c: { comment: string }) => c.comment)).toEqual(["Wo ist der Knopf?"]);
+  });
+});
+
+describe("Störungs-Banner", () => {
+  test("ausgefallener Dienst wird gemeldet", async () => {
+    const st = await (await call("/api/status")).json();
+    expect(st).toMatchObject({ problem: true, down: ["App"], incident: null });
+    expect(st.url).toBe("https://status.example.com");
+  });
+});
+
+describe("Erinnerung", () => {
+  test("offene Anfrage ohne Antwort seit 2 Tagen → eine Sammel-Mail, nicht doppelt", async () => {
+    // eigener Prozess: config liest die Umgebung beim ersten Import
+    const remindOnce = async (hours: number) => {
+      const p = Bun.spawn(["bun", "-e", `const { remindOnce } = await import("./src/reminders"); console.log(await remindOnce(${hours})); process.exit(0)`], {
+        cwd: `${import.meta.dir}/..`,
+        env: { ...process.env, DATABASE_URL: DB, NODE_ENV: "test", MAIL_OUTBOX_URL: `http://localhost:${fake.port}/outbox`, SUPPORT_ADMINS: ADMIN, SUPPORT_REMIND_HOURS: "0", DATA_KEY: KEY, DATA_INDEX_KEY: KEY2 },
+        stdout: "pipe",
+        stderr: "inherit",
+      });
+      return Number((await new Response(p.stdout).text()).trim());
+    };
+    const r = await (await call("/api/anfragen", { json: { subject: "Wartet lange", body: "Hallo, wer hilft mir?", email: "warte@example.com", form: oldFormToken() } })).json();
+    const sql = new SQL(DB);
+    await sql`UPDATE support.tickets SET updated_at = now() - interval '3 days' WHERE id = ${r.id}`;
+    await sql`UPDATE support.tickets SET reminded_at = now() WHERE id <> ${r.id}`;
+    await sql.close();
+    const before = sent.length;
+    expect(await remindOnce(48)).toBe(1);
+    const n = sent.slice(before).find((x) => x.subject.startsWith("Erinnerung"));
+    expect(n?.text).toContain(`[#${r.number}] Wartet lange (seit 3 Tagen)`);
+    expect(await remindOnce(48)).toBe(0);
+  });
+});
+
+describe("Verschlüsselung in der Datenbank", () => {
+  const form = { subject: "Streng geheimer Betreff", body: "Inhalt mit Passwort Hunter2 und Details.", category: "anderes", name: "Erika Mustermann" };
+
+  test("nichts davon liegt im Klartext in der Datenbank (Anfrage, Nachricht, Anhang)", async () => {
+    const png = PNG.toString("base64");
+    const r = await call("/api/anfragen", { json: { ...form, email: "erika@example.com", form: oldFormToken(), files: [{ name: "geheimes-foto.png", data: png }] } });
+    expect(r.status).toBe(200);
+    const { id } = (await r.json()) as { id: string };
+    const sql = new SQL(DB);
+    const [t] = await sql`SELECT email, name, subject, email_idx, enc_v FROM support.tickets WHERE id = ${id}`;
+    expect(t.enc_v).toBeGreaterThan(0);
+    for (const v of [t.email, t.name, t.subject]) expect(v).toMatch(/^v1:/);
+    expect(JSON.stringify(t)).not.toMatch(/erika|Mustermann|geheimer/i);
+    expect(t.email_idx).not.toContain("erika");
+    const [m] = await sql`SELECT body, author_name FROM support.messages WHERE ticket_id = ${id}`;
+    expect(m.body).toMatch(/^v1:/);
+    expect(m.body).not.toContain("Hunter2");
+    expect(m.author_name).not.toContain("Erika");
+    const [f] = await sql`SELECT name, data FROM support.files WHERE ticket_id = ${id}`;
+    expect(f.name).not.toContain("geheimes-foto");
+    expect(Buffer.from(f.data).includes(PNG)).toBe(false);
+    await sql.close();
+    // Support sieht alles im Klartext, Suche geht trotzdem
+    const { cookie } = await login();
+    const list = await (await call("/api/admin/anfragen?q=mustermann", { cookie })).json();
+    const hit = list.tickets.find((x: { id: string }) => x.id === id);
+    expect(hit).toMatchObject({ subject: form.subject, email: "erika@example.com", name: form.name });
+    expect(hit.preview).toContain("Hunter2");
+    const one = await (await call(`/api/admin/anfragen/${id}`, { cookie })).json();
+    expect(one.messages[0].body).toContain("Hunter2");
+    expect(one.messages[0].files[0].name).toBe("geheimes-foto.png");
+    const file = await fetch(`${BASE}${one.messages[0].files[0].url}`);
+    expect(Buffer.from(await file.arrayBuffer()).equals(PNG)).toBe(true);
+  });
+
+  test("Bestandsdaten (Klartext von vorher) werden beim Start verschlüsselt und bleiben lesbar", async () => {
+    const sql = new SQL(DB);
+    const id = crypto.randomUUID();
+    const mid = crypto.randomUUID();
+    await sql`INSERT INTO support.tickets (id, email, name, subject, category, source, meta) VALUES (${id}, 'Alt@Example.com', 'Alt Kunde', 'Alter Betreff', 'anderes', 'web', '{}')`;
+    await sql`INSERT INTO support.messages (id, ticket_id, author, author_name, body, via) VALUES (${mid}, ${id}, 'customer', 'Alt Kunde', 'Alter Text', 'web')`;
+    const { cookie } = await login();
+    // vor der Umstellung: Klartext (enc_v 0) wird schon richtig angezeigt
+    expect((await (await call(`/api/admin/anfragen/${id}`, { cookie })).json()).ticket.subject).toBe("Alter Betreff");
+    const p = Bun.spawn(["bun", "-e", `const { encryptExisting } = await import("./src/datamigrate"); console.log(JSON.stringify(await encryptExisting())); process.exit(0)`], {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DATABASE_URL: DB, NODE_ENV: "test", DATA_KEY: KEY, DATA_INDEX_KEY: KEY2 },
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    const out = JSON.parse(await new Response(p.stdout).text());
+    await p.exited;
+    expect(out.tickets).toBeGreaterThanOrEqual(1);
+    expect(out.messages).toBeGreaterThanOrEqual(1);
+    const [t] = await sql`SELECT email, subject, enc_v, email_idx FROM support.tickets WHERE id = ${id}`;
+    expect(t.enc_v).toBeGreaterThan(0);
+    expect(t.subject).not.toContain("Alter");
+    expect(t.email_idx).toBeTruthy();
+    const [m] = await sql`SELECT body FROM support.messages WHERE id = ${mid}`;
+    expect(m.body).not.toContain("Alter Text");
+    await sql.close();
+    const view = await (await call(`/api/admin/anfragen/${id}`, { cookie })).json();
+    expect(view.ticket).toMatchObject({ subject: "Alter Betreff", email: "alt@example.com", name: "Alt Kunde" });
+    expect(view.messages[0].body).toBe("Alter Text");
+    // Kunden-Anmeldung findet die Anfrage über den Blind-Index
+    const before = sent.length;
+    await call("/api/auth/link", { json: { email: "alt@example.com" } });
+    await Bun.sleep(100);
+    expect(sent.slice(before).some((x) => x.to === "alt@example.com")).toBe(true);
+    // zweiter Lauf tut nichts
+    const p2 = Bun.spawn(["bun", "-e", `const { encryptExisting } = await import("./src/datamigrate"); const r = await encryptExisting(); console.log(r.tickets + r.messages + r.files); process.exit(0)`], {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DATABASE_URL: DB, NODE_ENV: "test", DATA_KEY: KEY, DATA_INDEX_KEY: KEY2 },
+      stdout: "pipe",
+    });
+    expect((await new Response(p2.stdout).text()).trim()).toBe("0");
+  });
+});

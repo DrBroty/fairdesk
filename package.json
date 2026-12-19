@@ -1,0 +1,17 @@
+{
+  "name": "fairdesk",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "bun run build && bun apps/server/src/main.ts",
+    "build": "cd apps/web && bun run build",
+    "typecheck": "bun run --filter=\"*\" --elide-lines=0 typecheck",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4"
+  }
+}
