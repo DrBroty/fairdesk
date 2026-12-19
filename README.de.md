@@ -44,6 +44,7 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 - 🔗 **Persönlicher Link** zur Anfrage: Antworten lesen und weiterschreiben, oder einfach per Mail antworten
 - 👍 **„Hat das geholfen?“** unter jedem Artikel, ohne IP und Cookie gespeichert
 - 📱 **Installierbare Web-App (PWA)** vom 320-px-Handy bis zum PC, hell und dunkel
+- 🌍 **Deutsch und Englisch** überall, auch im Team-Postfach
 
 **Für dein Team**
 
@@ -141,7 +142,8 @@ bun run typecheck
 
 ## 🗺 Geplant
 
-- [ ] Team-Postfach auf Englisch
+- [ ] Rollen im Team
+- [ ] SLA mit Prioritäten und Fristen
 
 ## 📄 Lizenz
 

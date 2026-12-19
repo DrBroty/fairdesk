@@ -1,4 +1,6 @@
 /** Kleiner Client für den Support-Server (gleiche Adresse, Cookie-Anmeldung) */
+import { LANG, t } from "@/utils/i18n";
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
     super(message);
@@ -17,10 +19,14 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
       body: json !== undefined ? JSON.stringify(json) : rest.body,
     });
   } catch {
-    throw new ApiError(navigator.onLine ? "Keine Verbindung zum Server." : "Du bist offline.", 0);
+    throw new ApiError(navigator.onLine ? t("Keine Verbindung zum Server.", "No connection to the server.") : t("Du bist offline.", "You are offline."), 0);
   }
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new ApiError((data as { error?: string }).error || `Fehler ${res.status}`, res.status);
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string; errorEn?: string };
+  if (!res.ok) {
+    // Server schickt Deutsch und (wenn bekannt) Englisch, siehe errors-en.ts
+    const e = data as { error?: string; errorEn?: string };
+    throw new ApiError((LANG === "en" && e.errorEn) || e.error || t(`Fehler ${res.status}`, `Error ${res.status}`), res.status);
+  }
   return data;
 }
 

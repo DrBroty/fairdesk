@@ -44,6 +44,7 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 - 🔗 **Personal request link** to read answers and reply, or simply reply by email
 - 👍 **"Was this helpful?"** on every article, stored without IP or cookie
 - 📱 **Installable web app (PWA)** from 320 px phones to desktop, light and dark mode
+- 🌍 **German and English** everywhere, team inbox included
 
 **For your team**
 
@@ -151,8 +152,9 @@ docs/           Self-hosting and encryption
 
 ## 🗺 Roadmap
 
-- [ ] Team inbox in English (customer side is already German + English)
 - [ ] English code comments
+- [ ] Team roles
+- [ ] SLA with priorities and deadlines
 
 ## 🤝 Contributing
 
