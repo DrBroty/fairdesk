@@ -51,6 +51,18 @@ export const config = {
   discordTeamRole: (process.env.DISCORD_TEAM_ROLE || "").trim(),
   /** Sprache der Bot-Texte in Discord */
   discordLang: (process.env.DISCORD_LANG === "de" ? "de" : "en") as "de" | "en",
+  /** Anmelden mit Google (optional). Leer = kein Knopf. Redirect-URI: <PUBLIC_URL>/api/auth/oauth/google/callback */
+  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+  /** Anmelden mit GitHub (optional). Callback-URL: <PUBLIC_URL>/api/auth/oauth/github/callback */
+  githubClientId: process.env.GITHUB_CLIENT_ID || "",
+  githubClientSecret: process.env.GITHUB_CLIENT_SECRET || "",
+  /** Eigener OpenID-Connect-Anbieter (optional, z. B. Keycloak, Authentik). Issuer ohne /.well-known/… */
+  oidcIssuer: url(process.env.OIDC_ISSUER, ""),
+  oidcClientId: process.env.OIDC_CLIENT_ID || "",
+  oidcClientSecret: process.env.OIDC_CLIENT_SECRET || "",
+  /** Text auf dem Knopf, z. B. "Company SSO" */
+  oidcName: (process.env.OIDC_NAME || "SSO").trim(),
   /** Ordner mit der fertigen Web-App */
   webDist: process.env.WEB_DIST || new URL("../../web/dist", import.meta.url).pathname,
   /** Hilfe-Artikel (Markdown) */

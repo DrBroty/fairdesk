@@ -41,6 +41,22 @@ support.example.com {
 
 Open `https://support.example.com/anmelden`, enter an address from `SUPPORT_ADMINS`, click the link in the mail. The team inbox is at `/admin`.
 Anyone removed from `SUPPORT_ADMINS` loses access immediately.
+Customers can sign in the same way to see all their requests (only addresses that already have a request get a link).
+
+### Sign in with Google, GitHub or OIDC (optional)
+
+Off by default. Each provider you configure adds a button on `/anmelden`. The rule stays the same as for the mail link: team addresses from `SUPPORT_ADMINS` get the inbox, other addresses only get in if they already have a request. Only an address the provider has **verified** counts. The flow uses Authorization Code with PKCE and a `state` cookie.
+
+| Provider | Where to create the client | Redirect / callback URL | `.env` |
+|---|---|---|---|
+| Google | Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application) | `https://support.example.com/api/auth/oauth/google/callback` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| GitHub | GitHub → Settings → Developer settings → OAuth Apps | `https://support.example.com/api/auth/oauth/github/callback` | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
+| Your own OIDC (Keycloak, Authentik, Zitadel, …) | in your identity provider, scopes `openid email` | `https://support.example.com/api/auth/oauth/oidc/callback` | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` |
+
+- GitHub: the account's **primary, verified** address is used.
+- OIDC: the provider must send `email_verified: true` from its userinfo endpoint. `OIDC_ISSUER` is the address without `/.well-known/openid-configuration`.
+- Microsoft accounts are not offered on purpose: their tokens do not reliably say whether the address was verified.
+- Using a provider means your visitors talk to that provider when they click its button. Mention it in your privacy policy.
 
 ## 5. Receiving mail (optional)
 

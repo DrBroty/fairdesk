@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Shell } from "@/components/shell";
-import { api } from "@/utils/api";
+import { api, getConfig, type Config } from "@/utils/api";
 import { useAuth } from "@/utils/auth";
 import { cn } from "@/utils/tw";
 
@@ -13,7 +13,17 @@ const field = "w-full rounded-md border border-control-border bg-background px-3
  * Anmelden für Support-Mitarbeiter (nur Deutsch, Kunden brauchen kein Konto):
  *  /anmelden           Mail-Adresse eingeben → Link per Mail (oder Notzugang mit Schlüssel)
  *  /anmelden#code=…    Link aus der Mail → Code beim Server einlösen
+ *  /anmelden#fehler=…  zurück von Google/GitHub/OIDC ohne Erfolg (api.ts)
  */
+const OAUTH_ERRORS: Record<string, string> = {
+  abgelehnt: "Anmeldung abgebrochen.",
+  ungueltig: "Die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.",
+  "keine-mail": "Der Anbieter hat keine bestätigte Mail-Adresse geschickt.",
+  "kein-zugang": "Zu dieser Mail-Adresse gibt es noch keine Anfrage und keinen Team-Zugang.",
+  "zu-viele": "Zu viele Versuche. Bitte in einer Stunde noch einmal.",
+  fehler: "Der Anbieter ist gerade nicht erreichbar. Bitte später noch einmal.",
+};
+
 export default function Redeem() {
   const navigate = useNavigate();
   const { reload, state, logout } = useAuth();
@@ -25,11 +35,23 @@ export default function Redeem() {
   const [busy, setBusy] = useState(false);
   const [useKey, setUseKey] = useState(false);
   const done = useRef(false);
+  const [providers, setProviders] = useState<Config["loginProviders"]>([]);
+
+  useEffect(() => {
+    getConfig().then((c) => setProviders(c.loginProviders ?? []), () => {});
+  }, []);
 
   useEffect(() => {
     document.title = "Anmelden · Support";
     if (done.current) return;
-    const code = new URLSearchParams(window.location.hash.slice(1)).get("code");
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const fehler = hash.get("fehler");
+    if (fehler) {
+      history.replaceState(null, "", "/anmelden");
+      setError(OAUTH_ERRORS[fehler] ?? OAUTH_ERRORS.fehler!);
+      return;
+    }
+    const code = hash.get("code");
     if (!code) return;
     done.current = true;
     setRedeeming(true);
@@ -113,6 +135,17 @@ export default function Redeem() {
               <label className="block font-semibold" htmlFor="mail">Mail-Adresse</label>
               <input id="mail" type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" className={field} />
               <button type="submit" disabled={busy} className={btn}>{busy ? "Sende …" : "Anmelde-Link senden"}</button>
+              {providers.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <p className="text-center text-[15px] text-muted-foreground">oder</p>
+                  {providers.map((p) => (
+                    // normaler Link: der Server leitet zum Anbieter weiter
+                    <a key={p.id} href={`/api/auth/oauth/${p.id}/start`} className="btn-outline block w-full rounded-md px-4 py-2.5 text-center font-semibold">
+                      Mit {p.name} anmelden
+                    </a>
+                  ))}
+                </div>
+              )}
             </form>
           ) : (
             <form onSubmit={loginWithKey} className="mt-5 space-y-3">

@@ -54,7 +54,7 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 - 📊 **Artikel-Feedback** im Überblick
 - 🎫 **Discord-Tickets** (optional): eingebauter Bot mit Knopf „Ticket öffnen“ und privaten Threads, Antworten aus dem Postfach
 - 🚨 **Störungs-Banner** aus deiner [Uptime-Kuma](https://github.com/louislam/uptime-kuma)-Statusseite (optional)
-- 🔑 **Anmeldung per Mail-Link**, keine Passwörter
+- 🔑 **Anmeldung per Mail-Link**, keine Passwörter. Optional: Google, GitHub oder eigener OIDC-Anbieter
 
 **Sicherheit eingebaut**
 
@@ -121,6 +121,7 @@ Alles steht in der `.env`. Die wichtigsten:
 | `STATUS_URL`, `STATUS_SOURCE` | | Statusseite und Störungs-Banner |
 | `APP_URL` | | Deine App, für `@app/…`-Links in Artikeln |
 | `DISCORD_BOT_TOKEN`, `DISCORD_TICKET_CHANNEL` | | Discord-Tickets (leer = aus) |
+| `GOOGLE_…`, `GITHUB_…`, `OIDC_…` | | Anmelde-Knöpfe für Google, GitHub, eigenen OIDC-Anbieter |
 
 Alle Einstellungen mit Erklärung: [`.env.example`](.env.example).
 
@@ -140,7 +141,6 @@ bun run typecheck
 ## 🗺 Geplant
 
 - [ ] Team-Postfach auf Englisch
-- [ ] Anmeldung über eigenen Identity-Provider (OIDC)
 - [ ] Anfrage-Kategorien einstellbar
 
 ## 📄 Lizenz

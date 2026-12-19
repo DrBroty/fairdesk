@@ -94,6 +94,26 @@ export async function redeemLoginLink(token: string): Promise<User | null> {
   return { id, username: usernameOf(email), email };
 }
 
+/**
+ * Anmeldung mit geprüfter Mail-Adresse von Google, GitHub oder OIDC (oauth.ts).
+ * Gleiche Regel wie der Mail-Link: Team aus SUPPORT_ADMINS, Kunden nur mit mindestens einer Anfrage. Sonst null.
+ */
+export async function signInEmail(emailRaw: string): Promise<User | null> {
+  const email = emailRaw.trim().toLowerCase();
+  if (!email || email.length > 254) return null;
+  const admin = isAdminEmail(email);
+  if (!admin) {
+    const rows = await sql`SELECT 1 FROM support.tickets WHERE email_idx = ${blindIndex(email)} LIMIT 1`;
+    if (!rows.length) return null;
+  }
+  const id = `${admin ? "admin" : "kunde"}:${email}`;
+  await sql`
+    INSERT INTO support.users (id, username, email) VALUES (${id}, ${usernameOf(email)}, ${email})
+    ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username, last_seen_at = now()
+  `;
+  return { id, username: usernameOf(email), email };
+}
+
 /** Notzugang mit SUPPORT_ADMIN_KEY (nur wenn gesetzt und lang genug). Meldet als erster Admin aus SUPPORT_ADMINS an. */
 export async function redeemAdminKey(key: string): Promise<User | null> {
   if (config.adminKey.length < 32 || !safeEqual(config.adminKey, key)) return null;
