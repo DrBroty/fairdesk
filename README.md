@@ -1,58 +1,164 @@
+<div align="center">
+
+<img src="apps/web/public/icon.svg" alt="Fairdesk logo" width="96" height="96">
+
 # Fairdesk
 
-**Self-hosted, privacy-friendly help center and ticket system.**
-Help articles, "Report a problem" and an inbox for your team. No tracking, no third-party scripts, data encrypted at rest.
+**Self-hosted help center and ticket system that respects your customers' privacy.**
 
-[Deutsch](./README.de.md)
+Help articles · "Report a problem" · team inbox · encrypted at rest · no tracking
 
-![Fairdesk start page](docs/screenshot.png)
+[Features](#-features) · [Quick start](#-quick-start) · [Configuration](#%EF%B8%8F-configuration) · [Development](#-development) · [Roadmap](#-roadmap) · [Deutsch](./README.de.md)
 
-## Features
+<br>
 
-- **Help center:** articles in Markdown (German + English), full-text search that jumps to the right section, "Was this helpful?" without cookies.
-- **Report a problem:** no customer account needed. Attachments (images, PDF, checked by content). Spam protection without captcha (time token, honeypot, rate limits).
-- **Personal request link:** customers get a link by mail and can read answers and reply there or by mail.
-- **Team inbox:** answers, internal notes, status, canned replies, reminder mail for open requests. Sign-in by mail link, no passwords.
-- **Mail in and out:** answers go out by SMTP. Replies to `[#number]` land in the right request, only if the sender passes DMARC.
-- **Encrypted:** request fields, messages and attachments are encrypted in the database (AES-256-GCM). Details: [docs/ENCRYPTION.md](docs/ENCRYPTION.md).
-- **Outage banner** from your Uptime Kuma status page (optional).
-- **PWA:** works on phones from 320 px, tablet and desktop, light and dark.
-- **Search engines:** only the start page and articles are indexable, everything else is `noindex`.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot-light.png" alt="Fairdesk start page with search, report a problem and help articles" width="900">
+</picture>
 
-## Quick start (Docker)
+</div>
+
+<br>
+
+## Why Fairdesk?
+
+Most help desk tools are SaaS products that track visitors, load third-party scripts and keep your customers' messages on someone else's servers.
+Fairdesk is the opposite: **one small app on your own server**, with the data encrypted in your own database.
+
+| | Fairdesk |
+|---|---|
+| 🏠 **Hosting** | Your server, one `docker compose up` |
+| 🔒 **Data** | Encrypted in your Postgres (AES-256-GCM) |
+| 👀 **Tracking** | None. No cookies for visitors, no external scripts, fonts or CDNs |
+| 👤 **Customer accounts** | Not needed. Customers get a personal link by email |
+| 💸 **Cost** | Free and open source (AGPL-3.0) |
+
+## ✨ Features
+
+**For your customers**
+
+- 📚 **Help center** with Markdown articles in German and English, table of contents and anchors
+- 🔍 **Search** that jumps straight to the matching section
+- 📝 **Report a problem** without an account, with attachments (images, PDF)
+- 🔗 **Personal request link** to read answers and reply, or simply reply by email
+- 👍 **"Was this helpful?"** on every article, stored without IP or cookie
+- 📱 **Installable web app (PWA)** from 320 px phones to desktop, light and dark mode
+
+**For your team**
+
+- 📥 **Inbox** with status (open, answered, closed), search and internal notes
+- 💬 **Canned replies** with `{name}` placeholder
+- ✉️ **Email in and out:** answers go out via SMTP, replies to `[#number]` land in the right request
+- ⏰ **Reminder mail** for open requests nobody answered
+- 📊 **Article feedback** overview
+- 🚨 **Outage banner** from your [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page (optional)
+- 🔑 **Sign-in by email link**, no passwords to leak
+
+**Security built in**
+
+- Request fields, messages and attachments **encrypted at rest**, details in [docs/ENCRYPTION.md](docs/ENCRYPTION.md)
+- Email replies only count if the sender **passes DMARC**
+- **Spam protection without captcha:** time token, honeypot, rate limits, link limit
+- Attachments checked by **content, not file name**, served in a sandbox
+- Strict **Content Security Policy**, only the start page and articles are indexable
+
+<div align="center">
+<table>
+  <tr>
+    <td><img src="docs/mobile-start.png" alt="Start page on a phone" width="240"></td>
+    <td><img src="docs/mobile-report.png" alt="Report a problem on a phone" width="240"></td>
+    <td><img src="docs/mobile-article.png" alt="Help article on a phone" width="240"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Start page</sub></td>
+    <td align="center"><sub>Report a problem</sub></td>
+    <td align="center"><sub>Help article</sub></td>
+  </tr>
+</table>
+</div>
+
+## 🚀 Quick start
+
+You need a server with **Docker**, a **domain** and an **SMTP account** for sending mail.
 
 ```sh
-git clone https://github.com/DrBroty/fairdesk.git && cd fairdesk
-cp .env.example .env      # fill in, see comments
+git clone https://github.com/DrBroty/fairdesk.git
+cd fairdesk
+cp .env.example .env     # fill in, every line is explained
 docker compose up -d
 ```
 
-Then put a reverse proxy with HTTPS in front of `127.0.0.1:3300`.
-Full guide: [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
+Fairdesk now runs on `127.0.0.1:3300`. Put a reverse proxy with HTTPS in front of it, for example [Caddy](https://caddyserver.com):
 
-## Development
+```caddy
+support.example.com {
+	reverse_proxy 127.0.0.1:3300
+}
+```
 
-Needs [Bun](https://bun.sh) and PostgreSQL.
+Open `https://support.example.com/anmelden`, enter your admin address and click the link in the mail. Done.
+
+> [!IMPORTANT]
+> Back up your `.env`. Without `DATA_KEY` and `DATA_INDEX_KEY` the requests cannot be decrypted, not even from a database backup.
+
+📖 Full guide: [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) (receiving mail, articles, updates, backups)
+
+## ⚙️ Configuration
+
+Everything is set in `.env`. The most important settings:
+
+| Variable | Required | What it does |
+|---|:---:|---|
+| `PUBLIC_URL` | ✅ | Address of your help center |
+| `PRODUCT_NAME` | ✅ | Name of your product, shown in titles and mails |
+| `SUPPORT_ADMINS` | ✅ | Team email addresses that may sign in |
+| `SUPPORT_EMAIL` | ✅ | Address customers write to |
+| `EMAIL_SMTP_URL` | ✅ | SMTP server for outgoing mail |
+| `DATA_KEY`, `DATA_INDEX_KEY` | ✅ | Encryption keys |
+| `IMPRINT_URL`, `PRIVACY_URL` | | Footer links (hidden when empty) |
+| `STATUS_URL`, `STATUS_SOURCE` | | Status page link and outage banner |
+| `APP_URL` | | Your app, for `@app/…` links in articles |
+
+All options with explanations: [`.env.example`](.env.example).
+
+**Your own look:** articles in `content/de` and `content/en`, logo in `apps/web/public/`, colors in `apps/web/src/colors.css`.
+
+## 🛠 Development
+
+Built with [Bun](https://bun.sh), React 19, React Router 7, Tailwind CSS 4 and PostgreSQL.
 
 ```sh
 bun install
-bun run build        # builds apps/web/dist
-bun test             # needs Postgres, see TEST_DATABASE_URL
+bun run build        # builds the web app
+bun test             # needs PostgreSQL
 bun run typecheck
 ```
 
 Tests use `TEST_DATABASE_URL` (default `postgres://support:support@localhost:5432/supporttest`).
 
-| Folder | What |
-|---|---|
-| `apps/server` | Bun server: API, sign-in, requests, incoming mail, serves the web app |
-| `apps/web` | PWA: React 19, React Router 7, Tailwind 4 |
-| `content/de`, `content/en` | Help articles (Markdown) |
-| `deploy/` | Optional Cloudflare email worker for incoming mail |
-| `docs/` | Self-hosting, encryption |
+```
+apps/server     Bun server: API, sign-in, requests, incoming mail, serves the web app
+apps/web        Web app (PWA)
+content/        Help articles in Markdown (de, en)
+deploy/         Optional Cloudflare email worker for incoming mail
+docs/           Self-hosting and encryption
+```
 
-Note: code comments and the team inbox are currently in German. The customer side is German and English.
+## 🗺 Roadmap
 
-## License
+- [ ] Discord tickets as an optional module
+- [ ] Team inbox in English (customer side is already German + English)
+- [ ] Sign-in with your own identity provider (OIDC)
+- [ ] Configurable request categories
+- [ ] English code comments
 
-[AGPL-3.0](./LICENSE). If you run a modified version for others, you must offer them its source code (the footer has a "Source code" link, set `SOURCE_URL`).
+## 🤝 Contributing
+
+Issues and pull requests are welcome. Please run `bun test` and `bun run typecheck` before opening a PR.
+Found a security problem? Please read [SECURITY.md](SECURITY.md) and do not open a public issue.
+
+## 📄 License
+
+[GNU AGPL-3.0](LICENSE). You may use, change and share Fairdesk freely.
+If you run a **modified** version for others, you must offer them its source code. The footer has a "Source code" link for this, set `SOURCE_URL` to your fork.

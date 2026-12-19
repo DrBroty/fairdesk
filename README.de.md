@@ -1,34 +1,148 @@
+<div align="center">
+
+<img src="apps/web/public/icon.svg" alt="Fairdesk-Logo" width="96" height="96">
+
 # Fairdesk
 
-**Selbst gehostete Hilfe-Seite und Ticket-System mit Datenschutz.**
-Hilfe-Artikel, „Problem melden“ und ein Postfach für dein Team. Kein Tracking, keine fremden Skripte, Daten verschlüsselt gespeichert.
+**Selbst gehostete Hilfe-Seite und Ticket-System, das die Privatsphäre deiner Kunden achtet.**
 
-[English](./README.md)
+Hilfe-Artikel · „Problem melden“ · Team-Postfach · verschlüsselt gespeichert · kein Tracking
 
-![Fairdesk Startseite](docs/screenshot.png)
+[Funktionen](#-funktionen) · [Schnellstart](#-schnellstart) · [Einstellungen](#%EF%B8%8F-einstellungen) · [Entwicklung](#-entwicklung) · [English](./README.md)
 
-## Was es kann
+<br>
 
-- **Hilfe:** Artikel in Markdown (Deutsch + Englisch), Suche mit Sprung zum passenden Abschnitt, „Hat das geholfen?“ ohne Cookies.
-- **Problem melden:** Kunden brauchen kein Konto. Anhänge (Bilder, PDF, am Inhalt geprüft). Spam-Schutz ohne Captcha.
-- **Persönlicher Link:** Kunden bekommen einen Link per Mail und lesen und antworten dort oder per Mail.
-- **Postfach fürs Team:** Antworten, interne Notizen, Status, Textbausteine, Erinnerung an offene Anfragen. Anmeldung per Mail-Link, ohne Passwort.
-- **Mail rein und raus:** Antworten per SMTP. Antworten auf `[#Nummer]` landen in der richtigen Anfrage, nur mit bestandenem DMARC.
-- **Verschlüsselt:** Anfragen, Nachrichten und Anhänge liegen verschlüsselt in der Datenbank (AES-256-GCM).
-- **Störungs-Banner** aus deiner Uptime-Kuma-Statusseite (optional).
-- **PWA:** Handy ab 320 px, Tablet, PC, hell und dunkel.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot-light.png" alt="Fairdesk-Startseite mit Suche, Problem melden und Hilfe-Artikeln" width="900">
+</picture>
 
-## Schnellstart (Docker)
+</div>
+
+<br>
+
+## Warum Fairdesk?
+
+Die meisten Helpdesk-Tools sind Cloud-Dienste: Sie tracken Besucher, laden fremde Skripte und speichern die Nachrichten deiner Kunden auf fremden Servern.
+Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die Daten verschlüsselt in deiner eigenen Datenbank.
+
+| | Fairdesk |
+|---|---|
+| 🏠 **Betrieb** | Dein Server, ein `docker compose up` |
+| 🔒 **Daten** | Verschlüsselt in deinem Postgres (AES-256-GCM) |
+| 👀 **Tracking** | Keins. Keine Cookies für Besucher, keine fremden Skripte, Schriften oder CDNs |
+| 👤 **Kundenkonto** | Nicht nötig. Kunden bekommen einen persönlichen Link per Mail |
+| 💸 **Kosten** | Kostenlos und OpenSource (AGPL-3.0) |
+
+## ✨ Funktionen
+
+**Für deine Kunden**
+
+- 📚 **Hilfe-Seite** mit Markdown-Artikeln auf Deutsch und Englisch, Inhaltsverzeichnis und Sprungmarken
+- 🔍 **Suche**, die direkt zum passenden Abschnitt springt
+- 📝 **Problem melden** ohne Konto, mit Anhängen (Bilder, PDF)
+- 🔗 **Persönlicher Link** zur Anfrage: Antworten lesen und weiterschreiben, oder einfach per Mail antworten
+- 👍 **„Hat das geholfen?“** unter jedem Artikel, ohne IP und Cookie gespeichert
+- 📱 **Installierbare Web-App (PWA)** vom 320-px-Handy bis zum PC, hell und dunkel
+
+**Für dein Team**
+
+- 📥 **Postfach** mit Status (offen, beantwortet, geschlossen), Suche und internen Notizen
+- 💬 **Textbausteine** mit Platzhalter `{name}`
+- ✉️ **Mail rein und raus:** Antworten per SMTP, Antworten auf `[#Nummer]` landen in der richtigen Anfrage
+- ⏰ **Erinnerung** an offene Anfragen ohne Antwort
+- 📊 **Artikel-Feedback** im Überblick
+- 🚨 **Störungs-Banner** aus deiner [Uptime-Kuma](https://github.com/louislam/uptime-kuma)-Statusseite (optional)
+- 🔑 **Anmeldung per Mail-Link**, keine Passwörter
+
+**Sicherheit eingebaut**
+
+- Anfragen, Nachrichten und Anhänge **verschlüsselt gespeichert**, Details in [docs/ENCRYPTION.md](docs/ENCRYPTION.md)
+- Antworten per Mail zählen nur mit **bestandenem DMARC**
+- **Spam-Schutz ohne Captcha:** Zeit-Schein, Honigtopf, Grenzen je IP und Adresse, Link-Grenze
+- Anhänge werden **am Inhalt geprüft**, nicht am Dateinamen, und in einer Sandbox ausgeliefert
+- Strenge **Content Security Policy**, nur Startseite und Artikel sind für Suchmaschinen sichtbar
+
+<div align="center">
+<table>
+  <tr>
+    <td><img src="docs/mobile-start.png" alt="Startseite auf dem Handy" width="240"></td>
+    <td><img src="docs/mobile-report.png" alt="Problem melden auf dem Handy" width="240"></td>
+    <td><img src="docs/mobile-article.png" alt="Hilfe-Artikel auf dem Handy" width="240"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Startseite</sub></td>
+    <td align="center"><sub>Problem melden</sub></td>
+    <td align="center"><sub>Hilfe-Artikel</sub></td>
+  </tr>
+</table>
+</div>
+
+## 🚀 Schnellstart
+
+Du brauchst einen Server mit **Docker**, eine **Domain** und ein **SMTP-Konto** zum Mailversand.
 
 ```sh
-git clone https://github.com/DrBroty/fairdesk.git && cd fairdesk
-cp .env.example .env      # ausfüllen, siehe Kommentare
+git clone https://github.com/DrBroty/fairdesk.git
+cd fairdesk
+cp .env.example .env     # ausfüllen, jede Zeile ist erklärt
 docker compose up -d
 ```
 
-Davor einen Reverse-Proxy mit HTTPS auf `127.0.0.1:3300` setzen.
-Anleitung (Englisch): [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
+Fairdesk läuft jetzt auf `127.0.0.1:3300`. Davor kommt ein Reverse-Proxy mit HTTPS, zum Beispiel [Caddy](https://caddyserver.com):
 
-## Lizenz
+```caddy
+support.example.com {
+	reverse_proxy 127.0.0.1:3300
+}
+```
 
-[AGPL-3.0](./LICENSE). Wer eine geänderte Version für andere betreibt, muss ihnen den Quellcode anbieten (Link „Quellcode“ in der Fußzeile, `SOURCE_URL`).
+`https://support.example.com/anmelden` öffnen, Admin-Adresse eingeben, Link in der Mail anklicken. Fertig.
+
+> [!IMPORTANT]
+> Sichere deine `.env`. Ohne `DATA_KEY` und `DATA_INDEX_KEY` lassen sich die Anfragen nicht mehr entschlüsseln, auch nicht aus einer Datenbank-Sicherung.
+
+📖 Ausführliche Anleitung (Englisch): [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)
+
+## ⚙️ Einstellungen
+
+Alles steht in der `.env`. Die wichtigsten:
+
+| Variable | Pflicht | Wofür |
+|---|:---:|---|
+| `PUBLIC_URL` | ✅ | Adresse deiner Hilfe-Seite |
+| `PRODUCT_NAME` | ✅ | Name deines Produkts, in Titeln und Mails |
+| `SUPPORT_ADMINS` | ✅ | Mail-Adressen des Teams, die sich anmelden dürfen |
+| `SUPPORT_EMAIL` | ✅ | Adresse, an die Kunden schreiben |
+| `EMAIL_SMTP_URL` | ✅ | SMTP-Server für ausgehende Mails |
+| `DATA_KEY`, `DATA_INDEX_KEY` | ✅ | Schlüssel für die Verschlüsselung |
+| `IMPRINT_URL`, `PRIVACY_URL` | | Impressum und Datenschutz in der Fußzeile (leer = ausgeblendet) |
+| `STATUS_URL`, `STATUS_SOURCE` | | Statusseite und Störungs-Banner |
+| `APP_URL` | | Deine App, für `@app/…`-Links in Artikeln |
+
+Alle Einstellungen mit Erklärung: [`.env.example`](.env.example).
+
+**Eigener Look:** Artikel in `content/de` und `content/en`, Logo in `apps/web/public/`, Farben in `apps/web/src/colors.css`.
+
+## 🛠 Entwicklung
+
+Gebaut mit [Bun](https://bun.sh), React 19, React Router 7, Tailwind CSS 4 und PostgreSQL.
+
+```sh
+bun install
+bun run build        # baut die Web-App
+bun test             # braucht PostgreSQL
+bun run typecheck
+```
+
+## 🗺 Geplant
+
+- [ ] Discord-Tickets als optionales Modul
+- [ ] Team-Postfach auf Englisch
+- [ ] Anmeldung über eigenen Identity-Provider (OIDC)
+- [ ] Anfrage-Kategorien einstellbar
+
+## 📄 Lizenz
+
+[GNU AGPL-3.0](LICENSE). Du darfst Fairdesk frei nutzen, ändern und weitergeben.
+Wer eine **geänderte** Version für andere betreibt, muss ihnen den Quellcode anbieten. Dafür gibt es den Link „Quellcode“ in der Fußzeile, `SOURCE_URL` auf den eigenen Fork setzen.
