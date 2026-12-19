@@ -1,4 +1,4 @@
-import { ChevronLeft, Loader2, Pencil, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, Eye, EyeOff, Loader2, Pencil, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -6,9 +6,11 @@ import { ask } from "@/components/confirm";
 import { Header, Spinner } from "@/components/shell";
 import { api } from "@/utils/api";
 import { useAuth } from "@/utils/auth";
+import { getCategories } from "@/utils/categories";
 import { shortDate } from "@/utils/date";
+import { cn } from "@/utils/tw";
 
-// Textbausteine und Artikel-Feedback im Support-Postfach. Nur Deutsch (nur der Betreiber nutzt das).
+// Textbausteine, Kategorien und Artikel-Feedback im Support-Postfach. Nur Deutsch (nur der Betreiber nutzt das).
 
 const field = "w-full rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-[16px] outline-none transition focus:border-blue focus:bg-background";
 
@@ -203,6 +205,153 @@ export function AdminFeedback() {
           )}
         </>
       )}
+    </AdminPage>
+  );
+}
+
+interface AdminCategory {
+  id: string;
+  de: string;
+  en: string;
+  active: boolean;
+  tickets: number;
+}
+
+function CategoryForm({ start, onDone, onCancel }: { start?: AdminCategory; onDone: () => void; onCancel: () => void }) {
+  const [de, setDe] = useState(start?.de ?? "");
+  const [en, setEn] = useState(start?.en ?? "");
+  const [busy, setBusy] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api("/api/admin/kategorien", { json: { id: start?.id, de, en } });
+      getCategories(true).catch(() => {});
+      toast.success("Gespeichert.");
+      onDone();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={save} className="space-y-3 rounded-xl border border-border p-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="cat-de" className="mb-1.5 block font-semibold">Name (Deutsch)</label>
+          <input id="cat-de" value={de} onChange={(e) => setDe(e.target.value)} maxLength={40} required placeholder="z. B. Lieferung" className={field} />
+        </div>
+        <div>
+          <label htmlFor="cat-en" className="mb-1.5 block font-semibold">Name (Englisch)</label>
+          <input id="cat-en" value={en} onChange={(e) => setEn(e.target.value)} maxLength={40} placeholder="e.g. Delivery" className={field} />
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">Leer bei Englisch = deutscher Name auch auf Englisch.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy || !de.trim()} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground disabled:opacity-50">
+          {busy && <Loader2 className="size-4 animate-spin" />} Speichern
+        </button>
+        <button type="button" onClick={onCancel} className="btn-outline rounded-md px-4 py-2 font-medium">Abbrechen</button>
+      </div>
+    </form>
+  );
+}
+
+export function AdminCategories() {
+  const [list, setList] = useState<AdminCategory[] | null>(null);
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const { state } = useAuth();
+  const isAdmin = state.status === "in" && state.user.admin;
+
+  const load = () => api<AdminCategory[]>("/api/admin/kategorien").then(setList).catch((e: Error) => toast.error(e.message));
+  useEffect(() => {
+    if (isAdmin) void load();
+  }, [isAdmin]);
+
+  async function move(i: number, by: -1 | 1) {
+    if (!list) return;
+    const next = [...list];
+    const [c] = next.splice(i, 1);
+    next.splice(i + by, 0, c!);
+    setList(next);
+    try {
+      await api("/api/admin/kategorien/reihenfolge", { json: { ids: next.map((x) => x.id) } });
+      getCategories(true).catch(() => {});
+    } catch (e) {
+      toast.error((e as Error).message);
+      void load();
+    }
+  }
+
+  async function toggle(c: AdminCategory) {
+    try {
+      await api(`/api/admin/kategorien/${c.id}`, { method: "PATCH", json: { active: !c.active } });
+      getCategories(true).catch(() => {});
+      toast.success(c.active ? "Ausgeblendet." : "Wieder sichtbar.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    void load();
+  }
+
+  const iconBtn = "btn-outline grid size-8 place-items-center rounded-md disabled:opacity-40";
+  return (
+    <AdminPage title="Kategorien">
+      <p className="mt-1 text-[15px] text-muted-foreground">Themen im Formular „Problem melden“ und in Discord. Ausgeblendete Kategorien behalten ihre alten Anfragen.</p>
+      <div className="mt-5 space-y-3">
+        {editing === "new" ? (
+          <CategoryForm onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
+        ) : (
+          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">
+            <Plus className="size-4" /> Neue Kategorie
+          </button>
+        )}
+        {list === null ? (
+          <Spinner />
+        ) : (
+          <ul className="space-y-3">
+            {list.map((c, i) =>
+              editing === c.id ? (
+                <li key={c.id}>
+                  <CategoryForm start={c} onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
+                </li>
+              ) : (
+                <li key={c.id} className={cn("rounded-xl bg-secondary p-4", !c.active && "opacity-70")}>
+                  <div className="flex flex-wrap items-start gap-2">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="font-semibold">
+                        {c.de}
+                        {!c.active && <span className="ml-2 rounded-md bg-fill px-2 py-0.5 text-xs font-semibold text-muted-foreground">ausgeblendet</span>}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {c.en} · {c.tickets === 1 ? "1 Anfrage" : `${c.tickets} Anfragen`}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => void move(i, -1)} disabled={i === 0} aria-label={`${c.de} nach oben`} className={iconBtn}>
+                        <ArrowUp className="size-4" />
+                      </button>
+                      <button type="button" onClick={() => void move(i, 1)} disabled={i === list.length - 1} aria-label={`${c.de} nach unten`} className={iconBtn}>
+                        <ArrowDown className="size-4" />
+                      </button>
+                      <button type="button" onClick={() => setEditing(c.id)} aria-label={`${c.de} ändern`} className={iconBtn}>
+                        <Pencil className="size-4" />
+                      </button>
+                      {c.id !== "anderes" && (
+                        <button type="button" onClick={() => void toggle(c)} aria-label={c.active ? `${c.de} ausblenden` : `${c.de} wieder zeigen`} title={c.active ? "Ausblenden" : "Wieder zeigen"} className={iconBtn}>
+                          {c.active ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+      </div>
     </AdminPage>
   );
 }

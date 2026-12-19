@@ -49,6 +49,7 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 
 - 📥 **Postfach** mit Status (offen, beantwortet, geschlossen), Suche und internen Notizen
 - 💬 **Textbausteine** mit Platzhalter `{name}`
+- 🏷 **Anfrage-Kategorien** selbst einstellen im Postfach (Namen Deutsch + Englisch, Reihenfolge, ausblenden)
 - ✉️ **Mail rein und raus:** Antworten per SMTP, Antworten auf `[#Nummer]` landen in der richtigen Anfrage
 - ⏰ **Erinnerung** an offene Anfragen ohne Antwort
 - 📊 **Artikel-Feedback** im Überblick
@@ -125,7 +126,7 @@ Alles steht in der `.env`. Die wichtigsten:
 
 Alle Einstellungen mit Erklärung: [`.env.example`](.env.example).
 
-**Eigener Look:** Artikel in `content/de` und `content/en`, Logo in `apps/web/public/`, Farben in `apps/web/src/colors.css`.
+**Eigener Look:** Anfrage-Kategorien im Postfach unter *Kategorien*, Artikel in `content/de` und `content/en`, Logo in `apps/web/public/`, Farben in `apps/web/src/colors.css`.
 
 ## 🛠 Entwicklung
 
@@ -141,7 +142,6 @@ bun run typecheck
 ## 🗺 Geplant
 
 - [ ] Team-Postfach auf Englisch
-- [ ] Anfrage-Kategorien einstellbar
 
 ## 📄 Lizenz
 

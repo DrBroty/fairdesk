@@ -6,8 +6,6 @@ import { blindIndex, currentVersion, decryptField, encryptField } from "./datacr
 import { sendMail } from "./mail";
 import { mailHtml } from "./mailhtml";
 
-export const CATEGORIES = ["anmeldung", "fehler", "frage", "abrechnung", "idee", "anderes"] as const;
-export type Category = (typeof CATEGORIES)[number];
 export const STATUSES = ["open", "answered", "closed"] as const;
 export type Status = (typeof STATUSES)[number];
 /** system = Hinweis der App, kein Mensch */
@@ -26,7 +24,8 @@ export interface Ticket {
   email: string;
   name: string;
   subject: string;
-  category: Category;
+  /** Kennung aus support.categories (categories.ts) */
+  category: string;
   status: Status;
   source: Source;
   meta: Record<string, unknown>;
@@ -88,7 +87,8 @@ export async function createTicket(p: {
   email: string;
   name: string;
   subject: string;
-  category: Category;
+  /** Kennung aus support.categories (categories.ts) */
+  category: string;
   body: string;
   source: Source;
   meta?: Record<string, unknown>;

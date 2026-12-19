@@ -49,6 +49,7 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 
 - 📥 **Inbox** with status (open, answered, closed), search and internal notes
 - 💬 **Canned replies** with `{name}` placeholder
+- 🏷 **Request categories** you set up yourself in the inbox (German + English names, order, hide)
 - ✉️ **Email in and out:** answers go out via SMTP, replies to `[#number]` land in the right request
 - ⏰ **Reminder mail** for open requests nobody answered
 - 📊 **Article feedback** overview
@@ -125,7 +126,7 @@ Everything is set in `.env`. The most important settings:
 
 All options with explanations: [`.env.example`](.env.example).
 
-**Your own look:** articles in `content/de` and `content/en`, logo in `apps/web/public/`, colors in `apps/web/src/colors.css`.
+**Your own look:** request categories in the inbox under *Kategorien*, articles in `content/de` and `content/en`, logo in `apps/web/public/`, colors in `apps/web/src/colors.css`.
 
 ## 🛠 Development
 
@@ -151,7 +152,6 @@ docs/           Self-hosting and encryption
 ## 🗺 Roadmap
 
 - [ ] Team inbox in English (customer side is already German + English)
-- [ ] Configurable request categories
 - [ ] English code comments
 
 ## 🤝 Contributing

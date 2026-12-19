@@ -626,3 +626,58 @@ describe("Anmelden mit Google, GitHub, OIDC", () => {
     expect(me.user).toMatchObject({ email: "sso-kunde@example.com", admin: false });
   });
 });
+
+describe("Kategorien", () => {
+  test("Standard-Liste öffentlich, Verwaltung nur fürs Team", async () => {
+    const list = await (await call("/api/kategorien")).json();
+    expect(list.map((c: any) => c.id)).toEqual(["anmeldung", "fehler", "frage", "abrechnung", "idee", "anderes"]);
+    expect(list[0]).toEqual({ id: "anmeldung", de: "Anmelden & Konto", en: "Sign-in & account", active: true });
+    expect((await call("/api/admin/kategorien")).status).toBe(401);
+    expect((await call("/api/admin/kategorien", { json: { de: "X" } })).status).toBe(401);
+  });
+
+  test("anlegen, umbenennen, Reihenfolge, ausblenden", async () => {
+    const { cookie } = await login();
+    expect((await call("/api/admin/kategorien", { cookie, json: { de: "  " } })).status).toBe(400);
+    const neu = await (await call("/api/admin/kategorien", { cookie, json: { de: "Lieferung & Versand", en: "" } })).json();
+    expect(neu).toMatchObject({ id: "lieferung-versand", de: "Lieferung & Versand", en: "Lieferung & Versand", active: true });
+    // gleicher Name: eigene Kennung
+    expect((await (await call("/api/admin/kategorien", { cookie, json: { de: "Lieferung & Versand" } })).json()).id).toBe("lieferung-versand-2");
+    expect((await call("/api/admin/kategorien", { cookie, json: { id: "lieferung-versand", de: "Lieferung", en: "Delivery" } })).status).toBe(200);
+
+    let all = await (await call("/api/admin/kategorien", { cookie })).json();
+    const ids: string[] = all.map((c: any) => c.id);
+    expect(ids.at(-1)).toBe("lieferung-versand-2");
+    // Reihenfolge: neue nach vorn
+    const order = ["lieferung-versand", ...ids.filter((x) => x !== "lieferung-versand")];
+    expect((await call("/api/admin/kategorien/reihenfolge", { cookie, json: { ids: order.slice(1) } })).status).toBe(400);
+    expect((await call("/api/admin/kategorien/reihenfolge", { cookie, json: { ids: order } })).status).toBe(200);
+    expect((await (await call("/api/kategorien")).json())[0]).toMatchObject({ id: "lieferung-versand", en: "Delivery" });
+
+    // "anderes" bleibt immer sichtbar
+    expect((await call("/api/admin/kategorien/anderes", { cookie, method: "PATCH", json: { active: false } })).status).toBe(400);
+    expect((await call("/api/admin/kategorien/gibtsnicht", { cookie, method: "PATCH", json: { active: false } })).status).toBe(400);
+    expect((await call("/api/admin/kategorien/idee", { cookie, method: "PATCH", json: { active: false } })).status).toBe(200);
+    all = await (await call("/api/kategorien")).json();
+    expect(all.find((c: any) => c.id === "idee").active).toBe(false);
+  });
+
+  test("Formular: ausgeblendete oder unbekannte Kategorie wird zu „anderes“", async () => {
+    const { cookie } = await login();
+    const mk = async (category: string, email: string) => {
+      const r = await call("/api/anfragen", { json: { subject: "Kategorie-Test", body: "Text mit genug Zeichen.", category, email, form: oldFormToken() } });
+      expect(r.status).toBe(200);
+      const { id } = await r.json();
+      return (await (await call(`/api/admin/anfragen/${id}`, { cookie })).json()).ticket;
+    };
+    expect((await mk("lieferung-versand", "kat1@example.com")).category).toBe("lieferung-versand");
+    expect((await mk("idee", "kat2@example.com")).category).toBe("anderes");
+    const t = await mk("<script>", "kat3@example.com");
+    expect(t.category).toBe("anderes");
+    // Postfach darf auch eine ausgeblendete Kategorie setzen, aber keine erfundene
+    await call(`/api/admin/anfragen/${t.id}`, { cookie, method: "PATCH", json: { category: "idee" } });
+    expect((await (await call(`/api/admin/anfragen/${t.id}`, { cookie })).json()).ticket.category).toBe("idee");
+    await call(`/api/admin/anfragen/${t.id}`, { cookie, method: "PATCH", json: { category: "erfunden" } });
+    expect((await (await call(`/api/admin/anfragen/${t.id}`, { cookie })).json()).ticket.category).toBe("idee");
+  });
+});

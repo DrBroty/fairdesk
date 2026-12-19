@@ -16,14 +16,3 @@ export function StatusBadge({ status, admin, className }: { status: Status; admi
   }[status];
   return <span className={cn("inline-flex shrink-0 items-center rounded-md px-2.5 py-0.5 text-xs font-semibold", color, className)}>{label}</span>;
 }
-
-export const CATEGORIES = [
-  { id: "anmeldung", label: () => t("Anmelden & Konto", "Sign-in & account") },
-  { id: "fehler", label: () => t("Etwas geht nicht", "Something doesn't work") },
-  { id: "frage", label: () => t("Frage zur Nutzung", "How do I …?") },
-  { id: "abrechnung", label: () => t("Bezahlung & Rechnung", "Billing & payment") },
-  { id: "idee", label: () => t("Idee oder Wunsch", "Idea or wish") },
-  { id: "anderes", label: () => t("Etwas anderes", "Something else") },
-] as const;
-
-export const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label() ?? id;

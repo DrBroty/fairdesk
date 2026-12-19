@@ -119,6 +119,7 @@ The database schema only ever grows (no renames or drops), so updates do not nee
 
 - Name: `PRODUCT_NAME`. Logo and icons: replace the files in `apps/web/public/` and `apps/web/src/components/logo.tsx`, then rebuild.
 - Colors: `apps/web/src/colors.css`.
+- Request categories (topics in "Report a problem" and Discord): in the inbox under **Kategorien**. Add, rename (German + English), reorder, hide. Hidden ones keep their old requests. "Etwas anderes / Something else" always stays (fallback for mail).
 
 ## All settings
 

@@ -10,12 +10,13 @@ import { filesOf, parseFiles, saveFiles, serveFile, type FileInfo } from "./file
 import { handleInboundMail } from "./inbound";
 import { callback as oauthCallback, clearStateCookie, loginProviders, OAUTH_COOKIE, startUrl as oauthStart } from "./oauth";
 import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
+import { allCategories, isKnownCategory, orderCategories, pickCategory, saveCategory, setCategoryActive } from "./categories";
 import { statusInfo } from "./status";
 import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
 import {
-  addMessage, adminList, CATEGORIES, cleanBody, counts, createTicket, getTicket, looksLikeEmail, MAX_NAME, MAX_SUBJECT,
+  addMessage, adminList, cleanBody, counts, createTicket, getTicket, looksLikeEmail, MAX_NAME, MAX_SUBJECT,
   messagesOf, notifyAdmins, notifyCustomer, oneLine, recentFrom, recentMessages, sendConfirmation, setStatus, STATUSES,
-  ticketByAccess, ticketsOfEmail, type Category, type Status, type Ticket,
+  ticketByAccess, ticketsOfEmail, type Status, type Ticket,
 } from "./tickets";
 
 // Grenzen für „Problem melden“ ohne Anmeldung (siehe spam.ts)
@@ -74,7 +75,6 @@ function cleanMeta(raw: unknown, lang: Lang) {
   return { app: s(m.app, 20), build: s(m.build, 20), page: s(m.page, 300), lang };
 }
 
-const isCategory = (v: unknown): v is Category => typeof v === "string" && (CATEGORIES as readonly string[]).includes(v);
 const isStatus = (v: unknown): v is Status => typeof v === "string" && (STATUSES as readonly string[]).includes(v);
 
 export async function handleApi(req: Request, url: URL, directIp: string | null): Promise<Response> {
@@ -184,6 +184,9 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ productName: config.productName, productDescription: config.productDescription, statusUrl: config.statusUrl, imprintUrl: config.imprintUrl, privacyUrl: config.privacyUrl, sourceUrl: config.sourceUrl, appUrl: config.appUrl, supportEmail: config.supportEmail, loginProviders: loginProviders() });
   }
 
+  // Kategorien: Formular „Problem melden“ zeigt nur sichtbare, Anfragen brauchen auch die Namen ausgeblendeter
+  if (path === "/api/kategorien" && method === "GET") return json((await allCategories()).map(({ id, de, en, active }) => ({ id, de, en, active })));
+
   if (path === "/api/artikel" && method === "GET") return json(await listArticles(langOf(url)));
   const am = path.match(/^\/api\/artikel\/([^/]+)$/);
   if (am && method === "GET") {
@@ -270,7 +273,7 @@ async function createFromWeb(req: Request, directIp: string | null): Promise<Res
   const lang: Lang = isLang(data.lang) ? data.lang : "de";
   const subject = typeof data.subject === "string" ? oneLine(data.subject, MAX_SUBJECT) : "";
   const text = typeof data.body === "string" ? cleanBody(data.body) : "";
-  const category: Category = isCategory(data.category) ? data.category : "anderes";
+  const category = await pickCategory(data.category);
   if (subject.length < 3) return err("Bitte einen Betreff eingeben (mindestens 3 Zeichen).", 400);
   if (text.length < 10) return err("Bitte beschreibe das Problem etwas genauer (mindestens 10 Zeichen).", 400);
   const meta = cleanMeta(data.meta, lang);
@@ -318,6 +321,29 @@ async function customerReply(t: Ticket, name: string, raw: unknown): Promise<Res
 async function handleAdmin(req: Request, url: URL, user: User): Promise<Response> {
   const path = url.pathname;
   const method = req.method;
+
+  // Kategorien („Thema“ im Formular)
+  if (path === "/api/admin/kategorien" && method === "GET") {
+    const counts = (await sql`SELECT category, count(*)::int AS n FROM support.tickets GROUP BY category`) as { category: string; n: number }[];
+    const n = new Map(counts.map((c) => [c.category, c.n]));
+    return json((await allCategories()).map((c) => ({ ...c, tickets: n.get(c.id) ?? 0 })));
+  }
+  if (path === "/api/admin/kategorien" && method === "POST") {
+    const r = await saveCategory(await body(req, 2_000));
+    return "error" in r ? err(r.error, 400) : json(r.category);
+  }
+  if (path === "/api/admin/kategorien/reihenfolge" && method === "POST") {
+    const data = await body<{ ids?: unknown }>(req, 5_000);
+    const e = await orderCategories(data?.ids);
+    return e ? err(e, 400) : json({ ok: true });
+  }
+  const km = path.match(/^\/api\/admin\/kategorien\/([\w-]{1,40})$/);
+  if (km && method === "PATCH") {
+    const data = await body<{ active?: unknown }>(req, 1_000);
+    if (typeof data?.active !== "boolean") return err("active fehlt.", 400);
+    const e = await setCategoryActive(km[1]!, data.active);
+    return e ? err(e, 400) : json({ ok: true });
+  }
 
   // Textbausteine
   if (path === "/api/admin/bausteine" && method === "GET") return json(await listSnippets());
@@ -417,7 +443,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
       if (data.status === "closed" && t.status !== "closed") void toDiscord(t, { close: true });
       if (data.status !== "closed" && t.status === "closed") void toDiscord(t, { reopen: true });
     }
-    if (isCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data.category} WHERE id = ${t.id}`;
+    if (await isKnownCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data!.category as string} WHERE id = ${t.id}`;
     return json({ ok: true });
   }
 
