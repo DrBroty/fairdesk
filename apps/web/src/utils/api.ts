@@ -33,6 +33,8 @@ export interface Config {
   sourceUrl: string;
   appUrl: string;
   supportEmail: string;
+  /** Knöpfe auf /anmelden (Google, GitHub, OIDC), leer = nur Mail-Link */
+  loginProviders: { id: string; name: string }[];
 }
 
 let configPromise: Promise<Config> | null = null;

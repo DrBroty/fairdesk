@@ -1,5 +1,5 @@
 import { getArticle, isLang, listArticles, searchArticles, type Lang } from "./articles";
-import { COOKIE, createSession, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, withRole, type User } from "./auth";
+import { COOKIE, createSession, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, signInEmail, withRole, type User } from "./auth";
 import { config } from "./config";
 import { safeEqual } from "./crypto";
 import { sql } from "./db";
@@ -7,6 +7,7 @@ import { body, err, isUuid, json } from "./http-util";
 import { feedbackStats, MAX_COMMENT, saveFeedback } from "./feedback";
 import { filesOf, parseFiles, saveFiles, serveFile, type FileInfo } from "./files";
 import { handleInboundMail } from "./inbound";
+import { callback as oauthCallback, clearStateCookie, loginProviders, OAUTH_COOKIE, startUrl as oauthStart } from "./oauth";
 import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
 import { statusInfo } from "./status";
 import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
@@ -104,6 +105,37 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ok: true, action: r.action, number: r.ticket.number, keepCopy: r.keepCopy });
   }
 
+  // Anmelden mit Google, GitHub oder OIDC (GET, Schutz über state-Cookie statt Origin)
+  const om = path.match(/^\/api\/auth\/oauth\/(google|github|oidc)\/(start|callback)$/);
+  if (om && method === "GET") {
+    const fail = (code: string) =>
+      new Response(null, { status: 302, headers: [["location", `/anmelden#fehler=${code}`], ["set-cookie", clearStateCookie()], ["cache-control", "no-store"]] });
+    if (!redeemPerIp.take(clientIp(req, directIp))) return fail("zu-viele");
+    if (om[2] === "start") {
+      const s = await oauthStart(om[1]!).catch((e) => {
+        console.error("support: Anmelde-Anbieter nicht erreichbar", e instanceof Error ? e.message : e);
+        return "fehler" as const;
+      });
+      if (s === "fehler") return fail("fehler");
+      if (!s) return fail("ungueltig");
+      return new Response(null, { status: 302, headers: { location: s.location, "set-cookie": s.cookie, "cache-control": "no-store" } });
+    }
+    const r = await oauthCallback(om[1]!, url, readCookie(req.headers.get("cookie"), OAUTH_COOKIE));
+    if ("error" in r) return fail(r.error);
+    const user = await signInEmail(r.email);
+    if (!user) return fail("kein-zugang");
+    const token = await createSession(user.id);
+    return new Response(null, {
+      status: 302,
+      headers: [
+        ["location", withRole(user).admin ? "/admin" : "/anfragen"],
+        ["set-cookie", sessionCookie(token, config.sessionMs)],
+        ["set-cookie", clearStateCookie()],
+        ["cache-control", "no-store"],
+      ],
+    });
+  }
+
   // Änderungen nur von der eigenen Seite (CSRF)
   if (method !== "GET" && method !== "HEAD" && !sameOrigin(req)) return err("Nicht erlaubt.", 403);
 
@@ -148,7 +180,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
   // ---------- öffentlich ----------
 
   if (path === "/api/config" && method === "GET") {
-    return json({ productName: config.productName, productDescription: config.productDescription, statusUrl: config.statusUrl, imprintUrl: config.imprintUrl, privacyUrl: config.privacyUrl, sourceUrl: config.sourceUrl, appUrl: config.appUrl, supportEmail: config.supportEmail });
+    return json({ productName: config.productName, productDescription: config.productDescription, statusUrl: config.statusUrl, imprintUrl: config.imprintUrl, privacyUrl: config.privacyUrl, sourceUrl: config.sourceUrl, appUrl: config.appUrl, supportEmail: config.supportEmail, loginProviders: loginProviders() });
   }
 
   if (path === "/api/artikel" && method === "GET") return json(await listArticles(langOf(url)));

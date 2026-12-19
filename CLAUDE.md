@@ -29,7 +29,7 @@ Der Code ist öffentlich gedacht: **nie** echte Domains, Server-IPs, Namen, Adre
 
 - **Marke:** `PRODUCT_NAME` (Titel, Mails, Manifest), `/api/config` liefert Name und Links an die Web-App. Leere Links (`STATUS_URL`, `IMPRINT_URL`, `PRIVACY_URL`) werden nicht angezeigt. `SOURCE_URL` = Link „Quellcode“ (AGPL §13).
 - **Kunden haben kein Konto.** Hilfe lesen, suchen, „Problem melden“, Anfrage über persönlichen Link `/anfrage#<token>` (nur Hash in der DB). Der Link wird auf dem Gerät gemerkt (`local-tickets.ts`).
-- **Team-Anmeldung** (`auth.ts`): Adresse in `SUPPORT_ADMINS` → Link per Mail (15 Min., einmal) → Cookie `support_session` (30 Tage). Notzugang `SUPPORT_ADMIN_KEY`.
+- **Team-Anmeldung** (`auth.ts`): Adresse in `SUPPORT_ADMINS` → Link per Mail (15 Min., einmal) → Cookie `support_session` (30 Tage). Notzugang `SUPPORT_ADMIN_KEY`. Optional Google/GitHub/OIDC (`oauth.ts`, `/api/auth/oauth/<id>/start|callback`, PKCE + state-Cookie): nur geprüfte Mail-Adresse, dann gleiche Regel wie Mail-Link (`signInEmail`: Team oder Kunde mit Anfrage). Kein Microsoft (Mail ungeprüft).
 - **Verschlüsselung** (`datacrypt.ts`, [docs/ENCRYPTION.md](docs/ENCRYPTION.md)): Zugriff nur über `toTicket`/`messagesOf`/`files.ts`, nie rohe Spalten lesen. Neue sensible Spalte = verschlüsseln + `enc_v` + Test. Adress-Suche nur über `email_idx`.
 - **Daten:** Postgres, Schema `support`, Tabellen in `apps/server/src/db.ts`, **nur hinzufügen**.
 - **Mail-Eingang:** `POST /api/intern/mail` (Schlüssel `INTERN_SECRET`), z. B. über `deploy/email-worker.js`. Antwort zählt nur mit `dmarc=pass` und passendem `headerFrom` (`senderVerified`).
