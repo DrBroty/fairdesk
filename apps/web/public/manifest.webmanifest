@@ -1,0 +1,19 @@
+{
+  "name": "Support",
+  "short_name": "Support",
+  "description": "Hilfe lesen, Problem melden, Antworten sehen.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#f5f7f6",
+  "theme_color": "#0f766e",
+  "icons": [
+    { "src": "/icon.svg?v=2", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/logo-192.png?v=2", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon.png?v=2", "sizes": "512x512", "type": "image/png" },
+    { "src": "/maskable-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

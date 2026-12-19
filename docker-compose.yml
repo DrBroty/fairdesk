@@ -1,0 +1,40 @@
+# Fairdesk with its own Postgres. Start: cp .env.example .env, fill it in, then `docker compose up -d`.
+# The app listens on 127.0.0.1:3300. Put a reverse proxy with HTTPS (Caddy, nginx, Traefik) in front of it.
+name: fairdesk
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fairdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: fairdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fairdesk -d fairdesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  fairdesk:
+    build:
+      context: .
+      args: { GIT_SHA: "${GIT_SHA:-unknown}" }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://fairdesk:${POSTGRES_PASSWORD}@postgres:5432/fairdesk
+    ports:
+      - "127.0.0.1:${FAIRDESK_PORT:-3300}:3300"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3300/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:

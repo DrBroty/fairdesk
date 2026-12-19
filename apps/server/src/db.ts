@@ -1,0 +1,116 @@
+import { SQL } from "bun";
+import { config } from "./config";
+
+export const sql = new SQL(config.databaseUrl, { max: 10 });
+
+/**
+ * Tabellen im eigenen Schema "support" (eigene Datenbank, mit Sicherung).
+ * Nur HINZUFÜGEN (alte und neue Version laufen beim Update kurz zusammen): neue Spalten mit
+ * ADD COLUMN IF NOT EXISTS, nie umbenennen oder löschen.
+ */
+export async function migrate() {
+  await sql.unsafe(`
+    CREATE SCHEMA IF NOT EXISTS support;
+
+    CREATE TABLE IF NOT EXISTS support.users (
+      id text PRIMARY KEY,               -- admin:<mail> (nur Support-Mitarbeiter haben ein Konto)
+      username text NOT NULL,
+      email text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      last_seen_at timestamptz NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS support.sessions (
+      token_hash text PRIMARY KEY,       -- nur SHA-256 des Cookies
+      user_id text NOT NULL REFERENCES support.users(id) ON DELETE CASCADE,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      expires_at timestamptz NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sessions_user ON support.sessions(user_id);
+
+    -- Anfrage-Nummer zum Vorlesen und im Betreff von Mails: [#1001]
+    CREATE SEQUENCE IF NOT EXISTS support.ticket_number START 1001;
+
+    CREATE TABLE IF NOT EXISTS support.tickets (
+      id uuid PRIMARY KEY,
+      number bigint NOT NULL UNIQUE DEFAULT nextval('support.ticket_number'),
+      user_id text REFERENCES support.users(id) ON DELETE SET NULL,  -- unbenutzt (Kunden haben kein Konto)
+      email text NOT NULL,               -- hierhin gehen Antworten (ohne Konto)
+      name text NOT NULL DEFAULT '',
+      subject text NOT NULL,
+      category text NOT NULL DEFAULT 'anderes',
+      status text NOT NULL DEFAULT 'open',   -- open (wartet auf Support) | answered (wartet auf Kunde) | closed
+      source text NOT NULL DEFAULT 'web',    -- web | mail
+      access_hash text UNIQUE,           -- persönlicher Link ohne Konto (/anfrage#<token>), nur der Hash
+      meta jsonb NOT NULL DEFAULT '{}',  -- Gerät, Build, Seite
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS tickets_user ON support.tickets(user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS tickets_status ON support.tickets(status, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS tickets_email ON support.tickets(lower(email), created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS support.messages (
+      id uuid PRIMARY KEY,
+      ticket_id uuid NOT NULL REFERENCES support.tickets(id) ON DELETE CASCADE,
+      author text NOT NULL,              -- customer | support | note (interne Notiz, sieht nur der Support) | system (Hinweis der App)
+      user_id text REFERENCES support.users(id) ON DELETE SET NULL,
+      author_name text NOT NULL DEFAULT '',
+      body text NOT NULL,
+      via text NOT NULL DEFAULT 'web',   -- web | mail
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS messages_ticket ON support.messages(ticket_id, created_at);
+
+    -- Erinnerung an offene Anfragen ohne Antwort (reminders.ts)
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
+
+    -- Textbausteine im Admin-Postfach (snippets.ts)
+    CREATE TABLE IF NOT EXISTS support.snippets (
+      id uuid PRIMARY KEY,
+      title text NOT NULL,
+      body text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+
+    -- Anhänge (Bilder, PDF) bei „Problem melden“ (files.ts). key = geheimer Teil der Adresse
+    CREATE TABLE IF NOT EXISTS support.files (
+      id uuid PRIMARY KEY,
+      ticket_id uuid NOT NULL REFERENCES support.tickets(id) ON DELETE CASCADE,
+      message_id uuid REFERENCES support.messages(id) ON DELETE CASCADE,
+      key text NOT NULL UNIQUE,
+      name text NOT NULL,
+      type text NOT NULL,
+      size int NOT NULL,
+      data bytea NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS files_message ON support.files(message_id);
+
+    -- Verschlüsselung (datacrypt.ts): enc_v = 0 Klartext (alt), sonst Schlüssel-Version. Spalten bleiben gleich (nur hinzufügen).
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS enc_v smallint NOT NULL DEFAULT 0;
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS email_idx text;   -- Blind-Index der Mail-Adresse
+    ALTER TABLE support.messages ADD COLUMN IF NOT EXISTS enc_v smallint NOT NULL DEFAULT 0;
+    ALTER TABLE support.files ADD COLUMN IF NOT EXISTS enc_v smallint NOT NULL DEFAULT 0;
+    CREATE INDEX IF NOT EXISTS tickets_email_idx ON support.tickets(email_idx, created_at DESC);
+
+    -- „Hat das geholfen?“ unter Hilfe-Artikeln (feedback.ts)
+    CREATE TABLE IF NOT EXISTS support.feedback (
+      id bigserial PRIMARY KEY,
+      slug text NOT NULL,
+      lang text NOT NULL,
+      helpful boolean NOT NULL,
+      comment text NOT NULL DEFAULT '',
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS feedback_slug ON support.feedback(slug, created_at DESC);
+
+    -- Anmelde-Links für Support-Mitarbeiter (auth.ts): einmal nutzbar, 15 Minuten
+    CREATE TABLE IF NOT EXISTS support.login_links (
+      token_hash text PRIMARY KEY,
+      email text NOT NULL,
+      expires_at timestamptz NOT NULL
+    );
+  `);
+}

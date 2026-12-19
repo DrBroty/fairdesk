@@ -1,0 +1,64 @@
+# CLAUDE.md – Fairdesk
+
+Selbst gehostete Hilfe-Seite und Ticket-System, OpenSource (AGPL-3.0).
+Der Code ist öffentlich gedacht: **nie** echte Domains, Server-IPs, Namen, Adressen oder Schlüssel einchecken. Beispiele immer mit `example.com`.
+
+## Regeln
+
+- Mit dem Nutzer Deutsch, kurz, klare Fakten, beantwortbare Fragen. Keine Textwände.
+- README und `docs/` auf Englisch (international), `README.de.md` auf Deutsch. Commits und PRs auf Deutsch.
+- App-Texte Deutsch + Englisch: `t("Deutsch", "English")` (`utils/i18n.ts`). Admin-Postfach nur Deutsch.
+- Eigene Arbeit selbst prüfen: `bun test`, `bun run typecheck`, `bun run build`, Diff lesen, UI im Handy- (320/390) und PC-Format ansehen (`node e2e/bilder.cjs`).
+- Nie direkt auf `main` pushen. Nichts öffentlich schalten ohne ausdrückliches Ja des Nutzers.
+- Immer responsiv (ab 320 px), iPhone-PWA mitdenken (safe-area).
+- **Design ist Pflicht:** vor jeder Änderung an der Oberfläche [DESIGN.md](./DESIGN.md) lesen. Kein KI-Look, jede Komponente mit Zweck.
+- Kein fremder Dienst im Code (kein Captcha-Anbieter, kein CDN, kein Tracking). Alles Optionale per `.env` abschaltbar.
+- Neue Einstellung = `config.ts` + `.env.example` + `docs/SELF-HOSTING.md`.
+
+## Aufbau
+
+| Ordner | Was |
+|---|---|
+| `apps/server` | Bun-Server: API, Anmeldung (nur Team), Anfragen, Mail-Eingang, liefert `apps/web/dist` aus |
+| `apps/web` | PWA: React 19, React Router 7, Tailwind 4 |
+| `content/de`, `content/en` | Hilfe-Artikel als Markdown (Beispiele) |
+| `deploy/` | Optionaler Cloudflare-Worker für den Mail-Eingang |
+| `docs/` | Selbst hosten, Verschlüsselung (Englisch) |
+
+## Wie es zusammenhängt
+
+- **Marke:** `PRODUCT_NAME` (Titel, Mails, Manifest), `/api/config` liefert Name und Links an die Web-App. Leere Links (`STATUS_URL`, `IMPRINT_URL`, `PRIVACY_URL`) werden nicht angezeigt. `SOURCE_URL` = Link „Quellcode“ (AGPL §13).
+- **Kunden haben kein Konto.** Hilfe lesen, suchen, „Problem melden“, Anfrage über persönlichen Link `/anfrage#<token>` (nur Hash in der DB). Der Link wird auf dem Gerät gemerkt (`local-tickets.ts`).
+- **Team-Anmeldung** (`auth.ts`): Adresse in `SUPPORT_ADMINS` → Link per Mail (15 Min., einmal) → Cookie `support_session` (30 Tage). Notzugang `SUPPORT_ADMIN_KEY`.
+- **Verschlüsselung** (`datacrypt.ts`, [docs/ENCRYPTION.md](docs/ENCRYPTION.md)): Zugriff nur über `toTicket`/`messagesOf`/`files.ts`, nie rohe Spalten lesen. Neue sensible Spalte = verschlüsseln + `enc_v` + Test. Adress-Suche nur über `email_idx`.
+- **Daten:** Postgres, Schema `support`, Tabellen in `apps/server/src/db.ts`, **nur hinzufügen**.
+- **Mail-Eingang:** `POST /api/intern/mail` (Schlüssel `INTERN_SECRET`), z. B. über `deploy/email-worker.js`. Antwort zählt nur mit `dmarc=pass` und passendem `headerFrom` (`senderVerified`).
+- **Mail-Ausgang** (`mail.ts`): nodemailer über `EMAIL_SMTP_URL`. Im Test `MAIL_OUTBOX_URL`.
+- **Anhänge, Spam-Schutz, Störungs-Banner, Erinnerung, Suchmaschinen:** `files.ts`, `spam.ts`, `status.ts`, `reminders.ts`, `static.ts`.
+
+## Befehle
+
+```sh
+bun install
+bun test             # Tests (brauchen Postgres)
+bun run typecheck    # muss 0 Fehler haben
+bun run build        # baut apps/web/dist
+node e2e/bilder.cjs  # Bilder nach e2e/bilder/ (Server vorher auf Port 3390 starten)
+```
+
+Tests brauchen Postgres (`TEST_DATABASE_URL`, Standard `postgres://support:support@localhost:5432/supporttest`).
+In der Claude-Umgebung: `pg_ctlcluster 16 main start`, dann Nutzer `support`/`support` + Datenbank `supporttest` anlegen.
+
+Server lokal für Bilder:
+
+```sh
+cd apps/server && PORT=3390 PUBLIC_URL=http://localhost:3390 NODE_ENV=test SUPPORT_ADMINS=du@example.test \
+  SUPPORT_ADMIN_KEY=$(printf 'k%.0s' $(seq 40)) DATA_KEY=$(openssl rand -base64 32) DATA_INDEX_KEY=$(openssl rand -base64 32) bun src/main.ts
+```
+
+## Fallen
+
+- `/manifest.webmanifest` und Icons stehen NICHT direkt in `src/index.html` (Bun würde sie als Import auflösen). `build.ts` setzt sie beim Platzhalter `PUBLIC_HEAD` ein. Den Namen im Manifest setzt `static.ts`.
+- `publicPath: "/"` im Build nötig, sonst laden Unterseiten wie `/artikel/<name>` die Dateien falsch.
+- Artikel-Überschriften brauchen `{#marke}`. Links zur eigenen App als `@app/pfad` (ohne `APP_URL` fallen sie weg). Rohes HTML in Markdown wird nicht durchgelassen.
+- Neuer Artikel: Datei in `content/de` UND `content/en` (Test prüft beide und alle internen Links).
