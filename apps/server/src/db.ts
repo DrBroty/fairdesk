@@ -40,7 +40,7 @@ export async function migrate() {
       subject text NOT NULL,
       category text NOT NULL DEFAULT 'anderes',
       status text NOT NULL DEFAULT 'open',   -- open (wartet auf Support) | answered (wartet auf Kunde) | closed
-      source text NOT NULL DEFAULT 'web',    -- web | mail
+      source text NOT NULL DEFAULT 'web',    -- web | mail | discord
       access_hash text UNIQUE,           -- persönlicher Link ohne Konto (/anfrage#<token>), nur der Hash
       meta jsonb NOT NULL DEFAULT '{}',  -- Gerät, Build, Seite
       created_at timestamptz NOT NULL DEFAULT now(),
@@ -105,6 +105,13 @@ export async function migrate() {
       created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS feedback_slug ON support.feedback(slug, created_at DESC);
+
+    -- Tickets aus Discord (discord/bot.ts): Thread-ID des privaten Ticket-Threads, gemerkte Bot-Nachrichten
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS discord_thread text UNIQUE;
+    CREATE TABLE IF NOT EXISTS support.discord_state (
+      key text PRIMARY KEY,
+      value text NOT NULL
+    );
 
     -- Anmelde-Links für Support-Mitarbeiter (auth.ts): einmal nutzbar, 15 Minuten
     CREATE TABLE IF NOT EXISTS support.login_links (

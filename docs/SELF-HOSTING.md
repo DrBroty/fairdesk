@@ -54,7 +54,28 @@ A reply only joins an existing request if `dmarc` is `pass`, `headerFrom` matche
 
 **With Cloudflare Email Routing:** create a Worker from [`deploy/email-worker.js`](../deploy/email-worker.js) with the variables `SUPPORT_URL`, `INTERN_SECRET` (secret) and `FALLBACK_TO`. Then route `SUPPORT_EMAIL` to that Worker. Test it: send a mail, then reply to the answer and check it lands in the same request.
 
-## 6. Help articles
+## 6. Discord tickets (optional)
+
+Fairdesk has a small Discord bot built in. People click **Open ticket** in a channel, fill in a short form and get a **private thread** that only they and your team can see. Messages in the thread land in the inbox, your answers from the inbox appear in the thread. Closing and reopening works in both directions.
+
+> Discord is a third-party service: messages in ticket threads are stored by Discord too. Mention this in your privacy policy.
+
+1. [Discord Developer Portal](https://discord.com/developers/applications) → **New Application** → **Bot** → copy the token into `DISCORD_BOT_TOKEN`.
+2. On the **Bot** page turn on **Message Content Intent** (needed to read messages in ticket threads).
+3. Leave **Interactions Endpoint URL** on the General Information page **empty**. Buttons and forms then arrive over the bot connection, so Fairdesk needs no public Discord endpoint.
+4. Invite the bot: **OAuth2 → URL Generator**, scope `bot`, permissions *View Channels*, *Send Messages*, *Send Messages in Threads*, *Create Private Threads*, *Manage Threads*, *Read Message History*, *Embed Links*. Open the URL and pick your server.
+5. In Discord turn on **Developer Mode** (User Settings → Advanced), then right-click the ticket channel → **Copy Channel ID** → `DISCORD_TICKET_CHANNEL`. Same for your team role → `DISCORD_TEAM_ROLE`.
+6. Restart: `docker compose up -d`. The bot posts the **Open ticket** message into the channel once.
+
+Good to know:
+
+- One open ticket per person at a time.
+- Your team needs to see the thread: either the role is mentionable (the bot mentions it in every new ticket) or it has *Manage Threads*.
+- Messages from members with `DISCORD_TEAM_ROLE` count as support answers.
+- Locking the thread in Discord closes the request, unlocking reopens it. Threads that only archive after inactivity stay open.
+- Attachments in Discord are not copied, the inbox shows their file names.
+
+## 7. Help articles
 
 Articles live in `content/de` and `content/en` (same file name in both). Header:
 
@@ -69,7 +90,7 @@ order: 1
 
 Headings need an anchor for search jumps: `## Title {#anchor}`. Links into your app: `[Settings](@app/settings)` (uses `APP_URL`). Raw HTML is not allowed. After changes: `docker compose up -d --build`.
 
-## 7. Updates and backups
+## 8. Updates and backups
 
 ```sh
 git pull && docker compose up -d --build

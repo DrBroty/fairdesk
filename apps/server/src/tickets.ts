@@ -13,7 +13,7 @@ export type Status = (typeof STATUSES)[number];
 /** system = Hinweis der App, kein Mensch */
 export type Author = "customer" | "support" | "note" | "system";
 /** woher die Anfrage kam / wie eine Nachricht kam */
-export type Source = "web" | "mail";
+export type Source = "web" | "mail" | "discord";
 
 export const MAX_SUBJECT = 150;
 export const MAX_BODY = 20_000;
@@ -230,9 +230,10 @@ export async function notifyAdminsText(title: string, text: string, url: string)
 /** neue Anfrage oder neue Nachricht vom Kunden → Mail an die Admins. Wirft nie. */
 export async function notifyAdmins(ticket: Ticket, body: string, isNew: boolean, files = 0) {
   const who = ticket.name || ticket.email;
+  const contact = ticket.source === "discord" ? "Discord" : ticket.email;
   const title = isNew ? `Neue Anfrage ${tag(ticket.number)}: ${ticket.subject}` : `Antwort von ${who} ${tag(ticket.number)}`;
   const att = files ? ["", `Anhänge: ${files} (im Support-Postfach)`] : [];
-  const text = [`${who} (${ticket.email})`, `Betreff: ${ticket.subject}`, "", body.slice(0, 3000), ...att, "", "Beantworten:"].join("\n");
+  const text = [`${who} (${contact})`, `Betreff: ${ticket.subject}`, "", body.slice(0, 3000), ...att, "", "Beantworten:"].join("\n");
   await notifyAdminsText(title, text, `${config.publicUrl}/admin/${ticket.id}`);
 }
 

@@ -34,6 +34,7 @@ Der Code ist öffentlich gedacht: **nie** echte Domains, Server-IPs, Namen, Adre
 - **Daten:** Postgres, Schema `support`, Tabellen in `apps/server/src/db.ts`, **nur hinzufügen**.
 - **Mail-Eingang:** `POST /api/intern/mail` (Schlüssel `INTERN_SECRET`), z. B. über `deploy/email-worker.js`. Antwort zählt nur mit `dmarc=pass` und passendem `headerFrom` (`senderVerified`).
 - **Mail-Ausgang** (`mail.ts`): nodemailer über `EMAIL_SMTP_URL`. Im Test `MAIL_OUTBOX_URL`.
+- **Discord** (`discord/bot.ts`, optional mit `DISCORD_BOT_TOKEN`): eingebauter Bot über das Gateway (`discord/gateway.ts`), auch Knöpfe/Formulare kommen darüber (keine Interactions-URL). Knopf „Ticket öffnen“ in `DISCORD_TICKET_CHANNEL` → privater Thread, Anfrage mit `source = discord`, Spalte `discord_thread`, ohne Mail-Adresse. Antworten/Schließen aus dem Postfach → `toDiscord()`. Team = `DISCORD_TEAM_ROLE`. Agenten-Namen gehen nicht nach Discord.
 - **Anhänge, Spam-Schutz, Störungs-Banner, Erinnerung, Suchmaschinen:** `files.ts`, `spam.ts`, `status.ts`, `reminders.ts`, `static.ts`.
 
 ## Befehle

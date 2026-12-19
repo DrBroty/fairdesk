@@ -52,6 +52,7 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 - ✉️ **Email in and out:** answers go out via SMTP, replies to `[#number]` land in the right request
 - ⏰ **Reminder mail** for open requests nobody answered
 - 📊 **Article feedback** overview
+- 🎫 **Discord tickets** (optional): built-in bot with "Open ticket" button and private threads, answers from the inbox
 - 🚨 **Outage banner** from your [Uptime Kuma](https://github.com/louislam/uptime-kuma) status page (optional)
 - 🔑 **Sign-in by email link**, no passwords to leak
 
@@ -119,6 +120,7 @@ Everything is set in `.env`. The most important settings:
 | `IMPRINT_URL`, `PRIVACY_URL` | | Footer links (hidden when empty) |
 | `STATUS_URL`, `STATUS_SOURCE` | | Status page link and outage banner |
 | `APP_URL` | | Your app, for `@app/…` links in articles |
+| `DISCORD_BOT_TOKEN`, `DISCORD_TICKET_CHANNEL` | | Discord tickets (off when empty) |
 
 All options with explanations: [`.env.example`](.env.example).
 
@@ -147,7 +149,6 @@ docs/           Self-hosting and encryption
 
 ## 🗺 Roadmap
 
-- [ ] Discord tickets as an optional module
 - [ ] Team inbox in English (customer side is already German + English)
 - [ ] Sign-in with your own identity provider (OIDC)
 - [ ] Configurable request categories

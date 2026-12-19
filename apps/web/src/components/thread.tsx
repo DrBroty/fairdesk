@@ -1,4 +1,4 @@
-import { Check, FileText, Info, Loader2, Lock, Mail, Send } from "lucide-react";
+import { Check, FileText, Hash, Info, Loader2, Lock, Mail, Send } from "lucide-react";
 import { useRef, useState } from "react";
 import { longDate, shortDate } from "@/utils/date";
 import { t } from "@/utils/i18n";
@@ -11,7 +11,7 @@ export interface Msg {
   author: "customer" | "support" | "note" | "system";
   name: string;
   body: string;
-  via: "web" | "mail";
+  via: "web" | "mail" | "discord";
   createdAt: string;
   files?: MsgFile[];
 }
@@ -78,6 +78,11 @@ export function Thread({ messages, admin, customerName }: { messages: Msg[]; adm
                 {m.via === "mail" && (
                   <span className="inline-flex items-center gap-0.5" title={t("per Mail", "by email")}>
                     <Mail className="size-3" /> {t("Mail", "email")}
+                  </span>
+                )}
+                {m.via === "discord" && (
+                  <span className="inline-flex items-center gap-0.5" title="Discord">
+                    <Hash className="size-3" /> Discord
                   </span>
                 )}
               </p>

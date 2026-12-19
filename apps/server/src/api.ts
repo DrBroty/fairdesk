@@ -3,6 +3,7 @@ import { COOKIE, createSession, deleteSession, getUser, readCookie, redeemAdminK
 import { config } from "./config";
 import { safeEqual } from "./crypto";
 import { sql } from "./db";
+import { toDiscord } from "./discord/bot";
 import { body, err, isUuid, json } from "./http-util";
 import { feedbackStats, MAX_COMMENT, saveFeedback } from "./feedback";
 import { filesOf, parseFiles, saveFiles, serveFile, type FileInfo } from "./files";
@@ -368,7 +369,11 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
       via: "web",
       status: data?.close === true ? "closed" : "answered",
     });
-    const notified = await notifyCustomer(t, text);
+    // aus Discord: Antwort in den Thread, sonst per Mail
+    const notified =
+      t.source === "discord"
+        ? await toDiscord(t, { text, close: status === "closed", wasClosed: t.status === "closed" })
+        : await notifyCustomer(t, text);
     return json({ ok: true, status, notified });
   }
 
@@ -376,6 +381,9 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     const data = await body<{ status?: unknown; category?: unknown }>(req, 1_000);
     if (isStatus(data?.status)) {
       await setStatus(t.id, data.status);
+      // aus Discord: Schließen schließt auch den Thread, wieder öffnen öffnet ihn
+      if (data.status === "closed" && t.status !== "closed") void toDiscord(t, { close: true });
+      if (data.status !== "closed" && t.status === "closed") void toDiscord(t, { reopen: true });
     }
     if (isCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data.category} WHERE id = ${t.id}`;
     return json({ ok: true });
@@ -383,6 +391,8 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
 
   // Spam: ganz löschen
   if (!m[2] && method === "DELETE") {
+    // aus Discord: Thread dort schließen (vorher, danach ist die Thread-ID weg)
+    if (t.status !== "closed") await toDiscord(t, { close: true });
     await sql`DELETE FROM support.tickets WHERE id = ${t.id}`;
     return json({ ok: true });
   }
