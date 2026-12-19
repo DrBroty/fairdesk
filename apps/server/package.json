@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "marked": "^18.4.1",
+    "marked": "^18.4.2",
     "nodemailer": "^10.6.7",
     "postal-mime": "^4.2.1"
   },
