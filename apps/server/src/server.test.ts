@@ -16,6 +16,14 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
 let fake: ReturnType<typeof Bun.serve>;
 let proc: ReturnType<typeof Bun.spawn>;
 const sent: { to: string; subject: string; text: string }[] = [];
+// Fake-OIDC-Anbieter: Code → Nutzer (Mail, geprüft?), PKCE wird wie beim echten Anbieter geprüft
+const oidcUsers: Record<string, { email: string; email_verified: boolean }> = {
+  "code-admin": { email: "Admin@Example.test", email_verified: true },
+  "code-offen": { email: "admin@example.test", email_verified: false },
+  "code-fremd": { email: "fremd@example.test", email_verified: true },
+  "code-kunde": { email: "sso-kunde@example.com", email_verified: true },
+};
+let oidcChallenge = "";
 
 beforeAll(async () => {
   const sql = new SQL(DB);
@@ -33,6 +41,20 @@ beforeAll(async () => {
       // Statusseite (Uptime Kuma): ein Dienst ist ausgefallen
       if (url.pathname === "/api/status-page/test") {
         return Response.json({ incidents: [], publicGroupList: [{ name: "Acme", monitorList: [{ id: 1, name: "App" }, { id: 2, name: "Seite" }] }] });
+      }
+      if (url.pathname === "/oidc/.well-known/openid-configuration") {
+        const base = `http://localhost:${fake.port}/oidc`;
+        return Response.json({ issuer: base, authorization_endpoint: `${base}/auth`, token_endpoint: `${base}/token`, userinfo_endpoint: `${base}/userinfo` });
+      }
+      if (url.pathname === "/oidc/token" && req.method === "POST") {
+        const f = new URLSearchParams(await req.text());
+        const pkce = new Bun.CryptoHasher("sha256").update(f.get("code_verifier") ?? "").digest("base64url");
+        if (f.get("client_secret") !== "geheim" || pkce !== oidcChallenge || !oidcUsers[f.get("code") ?? ""]) return Response.json({ error: "invalid_grant" }, { status: 400 });
+        return Response.json({ access_token: `tok-${f.get("code")}`, token_type: "Bearer" });
+      }
+      if (url.pathname === "/oidc/userinfo") {
+        const u = oidcUsers[(req.headers.get("authorization") ?? "").replace("Bearer tok-", "")];
+        return u ? Response.json(u) : new Response("no", { status: 401 });
       }
       if (url.pathname === "/api/status-page/heartbeat/test") return Response.json({ heartbeatList: { "1": [{ status: 1 }, { status: 0 }], "2": [{ status: 1 }] } });
       return new Response("nf", { status: 404 });
@@ -60,6 +82,10 @@ beforeAll(async () => {
       STATUS_URL: "https://status.example.com",
       STATUS_SOURCE: `http://localhost:${fake.port}/status/test`,
       SUPPORT_REMIND_HOURS: "0",
+      OIDC_ISSUER: `http://localhost:${fake.port}/oidc`,
+      OIDC_CLIENT_ID: "fairdesk",
+      OIDC_CLIENT_SECRET: "geheim",
+      OIDC_NAME: "Test SSO",
     },
     stdout: "ignore",
     stderr: "inherit",
@@ -526,5 +552,77 @@ describe("Verschlüsselung in der Datenbank", () => {
       stdout: "pipe",
     });
     expect((await new Response(p2.stdout).text()).trim()).toBe("0");
+  });
+});
+
+describe("Anmelden mit Google, GitHub, OIDC", () => {
+  const go = (path: string, cookie?: string) => fetch(`${BASE}${path}`, { redirect: "manual", headers: cookie ? { cookie } : {} });
+  const loc = (r: Response) => r.headers.get("location") ?? "";
+
+  /** Start → Weiterleitung zum Anbieter: state + Cookie zurück */
+  async function start() {
+    const r = await go("/api/auth/oauth/oidc/start");
+    expect(r.status).toBe(302);
+    const to = new URL(loc(r));
+    expect(to.pathname).toBe("/oidc/auth");
+    expect(to.searchParams.get("client_id")).toBe("fairdesk");
+    expect(to.searchParams.get("redirect_uri")).toBe(`${BASE}/api/auth/oauth/oidc/callback`);
+    expect(to.searchParams.get("code_challenge_method")).toBe("S256");
+    oidcChallenge = to.searchParams.get("code_challenge")!;
+    const set = r.headers.getSetCookie().find((c) => c.startsWith("support_oauth="))!;
+    expect(set).toContain("Path=/api/auth/oauth");
+    expect(set).toContain("HttpOnly");
+    return { state: to.searchParams.get("state")!, cookie: set.split(";")[0]! };
+  }
+
+  test("nur eingerichtete Anbieter", async () => {
+    const c = await (await call("/api/config")).json();
+    expect(c.loginProviders).toEqual([{ id: "oidc", name: "Test SSO" }]);
+    const r = await go("/api/auth/oauth/google/start");
+    expect(r.status).toBe(302);
+    expect(loc(r)).toBe("/anmelden#fehler=ungueltig");
+    expect((await go("/api/auth/oauth/microsoft/start")).status).not.toBe(302);
+  });
+
+  test("Team-Adresse → Postfach", async () => {
+    const { state, cookie } = await start();
+    const r = await go(`/api/auth/oauth/oidc/callback?code=code-admin&state=${state}`, cookie);
+    expect(r.status).toBe(302);
+    expect(loc(r)).toBe("/admin");
+    const me = await (await call("/api/me", { cookie: cookieOf(r) })).json();
+    expect(me.user).toMatchObject({ email: ADMIN, admin: true });
+    // state-Cookie wird gelöscht, gleicher Ablauf zweimal geht nicht (Anbieter-Code ist dann auch verbraucht)
+    expect(r.headers.getSetCookie().some((c) => c.startsWith("support_oauth=;") && c.includes("Max-Age=0"))).toBe(true);
+  });
+
+  test("falscher oder fehlender state", async () => {
+    const { cookie } = await start();
+    expect(loc(await go("/api/auth/oauth/oidc/callback?code=code-admin&state=falsch", cookie))).toBe("/anmelden#fehler=ungueltig");
+    const { state } = await start();
+    expect(loc(await go(`/api/auth/oauth/oidc/callback?code=code-admin&state=${state}`))).toBe("/anmelden#fehler=ungueltig");
+    // Cookie von einem anderen Anbieter zählt nicht
+    const s2 = await start();
+    expect(loc(await go(`/api/auth/oauth/google/callback?code=code-admin&state=${s2.state}`, s2.cookie))).toBe("/anmelden#fehler=ungueltig");
+  });
+
+  test("abgebrochen, ungeprüfte Mail, falscher Code, fremde Adresse", async () => {
+    let s = await start();
+    expect(loc(await go(`/api/auth/oauth/oidc/callback?error=access_denied&state=${s.state}`, s.cookie))).toBe("/anmelden#fehler=abgelehnt");
+    s = await start();
+    expect(loc(await go(`/api/auth/oauth/oidc/callback?code=code-offen&state=${s.state}`, s.cookie))).toBe("/anmelden#fehler=keine-mail");
+    s = await start();
+    expect(loc(await go(`/api/auth/oauth/oidc/callback?code=erfunden&state=${s.state}`, s.cookie))).toBe("/anmelden#fehler=fehler");
+    s = await start();
+    expect(loc(await go(`/api/auth/oauth/oidc/callback?code=code-fremd&state=${s.state}`, s.cookie))).toBe("/anmelden#fehler=kein-zugang");
+  });
+
+  test("Kunde mit Anfrage → Meine Anfragen", async () => {
+    const r1 = await call("/api/anfragen", { json: { subject: "SSO-Test", body: "Frage zum Anmelden mit SSO.", category: "frage", email: "sso-kunde@example.com", form: oldFormToken() } });
+    expect(r1.status).toBe(200);
+    const s = await start();
+    const r = await go(`/api/auth/oauth/oidc/callback?code=code-kunde&state=${s.state}`, s.cookie);
+    expect(loc(r)).toBe("/anfragen");
+    const me = await (await call("/api/me", { cookie: cookieOf(r) })).json();
+    expect(me.user).toMatchObject({ email: "sso-kunde@example.com", admin: false });
   });
 });
