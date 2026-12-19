@@ -1,4 +1,4 @@
-import { ChevronLeft, ExternalLink, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, ThumbsUp, Trash2, UserRound } from "lucide-react";
+import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, ThumbsUp, Trash2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ interface Row {
   subject: string;
   category: string;
   status: Status;
-  source: "web" | "mail";
+  source: "web" | "mail" | "discord";
   email: string;
   name: string;
   messages: number;
@@ -34,7 +34,7 @@ interface Detail {
     subject: string;
     category: string;
     status: Status;
-    source: "web" | "mail";
+    source: "web" | "mail" | "discord";
     email: string;
     name: string;
     createdAt: string;
@@ -213,6 +213,7 @@ function List({ activeId, filter, setFilter, q, setQ, reloadKey }: { activeId?: 
                   </span>
                   <span className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
                     {r.source === "mail" && <Mail className="mr-1 inline size-3.5 align-[-2px]" />}
+                    {r.source === "discord" && <Hash className="mr-1 inline size-3.5 align-[-2px]" aria-label="Discord" />}
                     {r.preview}
                   </span>
                 </Link>
@@ -249,8 +250,8 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
     try {
       const r = await api<{ notified: boolean }>(`/api/admin/anfragen/${id}/antworten`, { json: { body: text, note, close } });
       if (note) toast.success("Notiz gespeichert.");
-      else if (r.notified) toast.success(`Gesendet an ${data?.ticket.email}.`);
-      else toast.warning("Gespeichert, aber die Mail ging nicht raus. Siehe Server-Log.");
+      else if (r.notified) toast.success(data?.ticket.source === "discord" ? "In Discord gepostet." : `Gesendet an ${data?.ticket.email}.`);
+      else toast.warning(data?.ticket.source === "discord" ? "Gespeichert, aber nicht in Discord angekommen. Siehe Server-Log." : "Gespeichert, aber die Mail ging nicht raus. Siehe Server-Log.");
       load();
       onChanged();
       return true;
@@ -305,15 +306,21 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
         <h1 className="min-w-0 flex-1 basis-60 text-2xl font-bold leading-tight tracking-tight">{tk.subject}</h1>
         <StatusBadge status={tk.status} admin className="mt-1.5" />
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">#{tk.number} · {longDate(tk.createdAt)} · {tk.source === "mail" ? "per Mail" : "über die Seite"}</p>
+      <p className="mt-1 text-sm text-muted-foreground">#{tk.number} · {longDate(tk.createdAt)} · {tk.source === "mail" ? "per Mail" : tk.source === "discord" ? "aus Discord" : "über die Seite"}</p>
 
       <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-secondary p-4 text-[15px] sm:grid-cols-2">
         <div className="flex min-w-0 items-start gap-2">
           <UserRound className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0">
             <p className="truncate font-semibold">{tk.name || "Ohne Namen"}</p>
-            <a href={`mailto:${tk.email}`} className="block truncate text-blue hover:underline">{tk.email}</a>
-            <p className="text-sm text-muted-foreground">Antwort geht per Mail</p>
+            {tk.source === "discord" ? (
+              <p className="text-sm text-muted-foreground">Antwort geht in den Discord-Thread</p>
+            ) : (
+              <>
+                <a href={`mailto:${tk.email}`} className="block truncate text-blue hover:underline">{tk.email}</a>
+                <p className="text-sm text-muted-foreground">Antwort geht per Mail</p>
+              </>
+            )}
           </div>
         </div>
         <div className="min-w-0 space-y-2">
@@ -377,7 +384,7 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
           )}
         </ReplyBox>
         <p className="mt-2 px-1 text-sm text-muted-foreground">
-          {note ? "Notizen gehen nicht raus." : `Geht als Mail von support@ an ${tk.email}. Antworten darauf landen wieder hier.`}
+          {note ? "Notizen gehen nicht raus." : tk.source === "discord" ? "Geht in den privaten Discord-Thread. Antworten dort landen wieder hier." : `Geht als Mail von support@ an ${tk.email}. Antworten darauf landen wieder hier.`}
         </p>
       </div>
 

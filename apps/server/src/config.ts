@@ -43,6 +43,14 @@ export const config = {
   admins: list(process.env.SUPPORT_ADMINS),
   /** Notzugang: geheimer Schlüssel (mind. 32 Zeichen) statt Anmelde-Link, meldet als erste Adresse aus SUPPORT_ADMINS an. Leer = aus */
   adminKey: process.env.SUPPORT_ADMIN_KEY || "",
+  /** Discord-Tickets (optional, discord/bot.ts): Bot-Token. Leer = aus */
+  discordToken: process.env.DISCORD_BOT_TOKEN || "",
+  /** Kanal mit dem Knopf „Ticket öffnen“, darin entstehen die privaten Threads */
+  discordChannel: (process.env.DISCORD_TICKET_CHANNEL || "").trim(),
+  /** Rolle des Teams: wird im Thread erwähnt, ihre Nachrichten zählen als Support. Leer = alle als Kunde */
+  discordTeamRole: (process.env.DISCORD_TEAM_ROLE || "").trim(),
+  /** Sprache der Bot-Texte in Discord */
+  discordLang: (process.env.DISCORD_LANG === "de" ? "de" : "en") as "de" | "en",
   /** Anmelden mit Google (optional). Leer = kein Knopf. Redirect-URI: <PUBLIC_URL>/api/auth/oauth/google/callback */
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",

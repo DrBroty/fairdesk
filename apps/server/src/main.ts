@@ -4,6 +4,7 @@ import { checkConfig, config } from "./config";
 import { assertDataKeys } from "./datacrypt";
 import { encryptExisting } from "./datamigrate";
 import { migrate, sql } from "./db";
+import { startDiscord } from "./discord/bot";
 import { startReminders } from "./reminders";
 import { err } from "./http-util";
 import { serveStatic } from "./static";
@@ -41,6 +42,7 @@ const server = Bun.serve({
 
 console.info(`support: läuft auf ${server.url}`);
 startReminders();
+startDiscord();
 
 async function shutdown() {
   await sql.close();
