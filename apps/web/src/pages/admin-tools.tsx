@@ -16,7 +16,7 @@ import { cn } from "@/utils/tw";
 const field = "w-full rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-[16px] outline-none transition focus:border-blue focus:bg-background";
 
 /** Rahmen für Postfach-Seiten: Rolle prüfen (adminOnly = Einstellungen), Kopfzeile, Zurück zum Postfach */
-function AdminPage({ title, adminOnly, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
+export function AdminPage({ title, adminOnly, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
   const { state } = useAuth();
   useEffect(() => {
     document.title = `${title} · ${t("Support-Postfach", "Support inbox")}`;

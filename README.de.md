@@ -53,6 +53,7 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 - 💬 **Textbausteine** mit Platzhalter `{name}`
 - 🏷 **Anfrage-Kategorien** selbst einstellen im Postfach (Namen Deutsch + Englisch, Reihenfolge, ausblenden)
 - ✉️ **Mail rein und raus:** Antworten per SMTP, Antworten auf `[#Nummer]` landen in der richtigen Anfrage
+- ⏱️ **SLA:** Prioritäten, Fristen für erste Antwort und Lösung, auf Wunsch nur in der Arbeitszeit, Mail kurz vor und nach Ablauf
 - ⏰ **Erinnerung** an offene Anfragen ohne Antwort
 - 📊 **Artikel-Feedback** im Überblick
 - 🎫 **Discord-Tickets** (optional): eingebauter Bot mit Knopf „Ticket öffnen“ und privaten Threads, Antworten aus dem Postfach
@@ -143,7 +144,6 @@ bun run typecheck
 
 ## 🗺 Geplant
 
-- [ ] SLA mit Prioritäten und Fristen
 
 ## 📄 Lizenz
 

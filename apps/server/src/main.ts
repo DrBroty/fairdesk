@@ -7,6 +7,7 @@ import { migrate, sql } from "./db";
 import { startDiscord } from "./discord/bot";
 import { startReminders } from "./reminders";
 import { err } from "./http-util";
+import { startSla } from "./sla";
 import { serveStatic } from "./static";
 
 checkConfig();
@@ -42,6 +43,7 @@ const server = Bun.serve({
 
 console.info(`support: läuft auf ${server.url}`);
 startReminders();
+startSla();
 startDiscord();
 
 async function shutdown() {

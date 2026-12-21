@@ -1,6 +1,6 @@
 // Team mit Rollen, im Postfach unter /admin/team einstellbar (nur Admins).
-//   admin   darf alles: Team, Kategorien, Textbausteine, Anfragen löschen
-//   agent   beantwortet Anfragen: antworten, Notizen, Status, Thema
+//   admin   darf alles: Team, SLA, Kategorien, Textbausteine, Anfragen löschen
+//   agent   beantwortet Anfragen: antworten, Notizen, Status, Priorität, Thema
 //   viewer  darf nur ansehen
 // Adressen aus SUPPORT_ADMINS (.env) sind immer Admin und in der App nicht änderbar: so sperrt sich niemand aus.
 import { config, isEnvAdmin } from "./config";

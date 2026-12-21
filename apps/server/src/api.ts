@@ -11,6 +11,7 @@ import { handleInboundMail } from "./inbound";
 import { callback as oauthCallback, clearStateCookie, loginProviders, OAUTH_COOKIE, startUrl as oauthStart } from "./oauth";
 import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
 import { allCategories, isKnownCategory, orderCategories, pickCategory, saveCategory, setCategoryActive } from "./categories";
+import { isPriority, saveSla, setPriority, slaOf, slaSettings } from "./sla";
 import { statusInfo } from "./status";
 import { allowed, isRole, listTeam, removeMember, saveMember } from "./team";
 import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
@@ -339,6 +340,13 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     return e ? err(e, 400) : json({ ok: true });
   }
 
+  // SLA: ansehen dürfen alle im Team, ändern nur Admins
+  if (path === "/api/admin/sla" && method === "GET") return json(await slaSettings());
+  if (path === "/api/admin/sla" && method === "POST") {
+    const r = await saveSla(await body(req, 5_000));
+    return "error" in r ? err(r.error, 400) : json(r.settings);
+  }
+
   // Kategorien („Thema“ im Formular)
   if (path === "/api/admin/kategorien" && method === "GET") {
     const counts = (await sql`SELECT category, count(*)::int AS n FROM support.tickets GROUP BY category`) as { category: string; n: number }[];
@@ -397,6 +405,8 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
         subject: r.subject,
         category: r.category,
         status: r.status,
+        priority: r.priority,
+        due: r.due,
         source: r.source,
         email: r.email,
         name: r.name,
@@ -424,7 +434,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
       createdAt: x.created_at,
       files: fileList(files, x.id),
     }));
-    return json({ ticket: { ...publicTicket(t), name: t.name, meta: t.meta }, messages });
+    return json({ ticket: { ...publicTicket(t), name: t.name, meta: t.meta, priority: t.priority, sla: slaOf(t, await slaSettings()) }, messages });
   }
 
   if (m[2] && method === "POST") {
@@ -453,13 +463,14 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
   }
 
   if (!m[2] && method === "PATCH") {
-    const data = await body<{ status?: unknown; category?: unknown }>(req, 1_000);
+    const data = await body<{ status?: unknown; category?: unknown; priority?: unknown }>(req, 1_000);
     if (isStatus(data?.status)) {
       await setStatus(t.id, data.status);
       // aus Discord: Schließen schließt auch den Thread, wieder öffnen öffnet ihn
       if (data.status === "closed" && t.status !== "closed") void toDiscord(t, { close: true });
       if (data.status !== "closed" && t.status === "closed") void toDiscord(t, { reopen: true });
     }
+    if (isPriority(data?.priority)) await setPriority(t.id, data.priority);
     if (await isKnownCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data!.category as string} WHERE id = ${t.id}`;
     return json({ ok: true });
   }

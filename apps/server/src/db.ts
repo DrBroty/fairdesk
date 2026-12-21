@@ -142,6 +142,24 @@ export async function migrate() {
       created_at timestamptz NOT NULL DEFAULT now()
     );
 
+    -- SLA (sla.ts): Priorität, erste Antwort, Uhr (steht, solange nicht offen), schon verschickte Hinweise
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('low', 'normal', 'high', 'urgent'));
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS first_reply_at timestamptz;
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS paused_at timestamptz;
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS pauses jsonb NOT NULL DEFAULT '[]';   -- [[von, bis], …]
+    ALTER TABLE support.tickets ADD COLUMN IF NOT EXISTS sla_sent text[] NOT NULL DEFAULT '{}';
+    -- Anfragen von vor dem Update nachtragen (danach trifft es keine mehr)
+    UPDATE support.tickets t SET first_reply_at = m.at
+      FROM (SELECT ticket_id, min(created_at) AS at FROM support.messages WHERE author = 'support' GROUP BY ticket_id) m
+      WHERE m.ticket_id = t.id AND t.first_reply_at IS NULL;
+    UPDATE support.tickets SET paused_at = updated_at WHERE status <> 'open' AND paused_at IS NULL;
+
+    -- Einstellungen aus dem Postfach (z. B. 'sla')
+    CREATE TABLE IF NOT EXISTS support.settings (
+      key text PRIMARY KEY,
+      value jsonb NOT NULL
+    );
+
     -- Anmelde-Links für Support-Mitarbeiter (auth.ts): einmal nutzbar, 15 Minuten
     CREATE TABLE IF NOT EXISTS support.login_links (
       token_hash text PRIMARY KEY,
