@@ -5,7 +5,7 @@ import { Toaster } from "sonner";
 import { ConfirmHost } from "./components/confirm";
 import { AuthProvider } from "./utils/auth";
 import Admin from "./pages/admin";
-import { AdminCategories, AdminFeedback, AdminSnippets } from "./pages/admin-tools";
+import { AdminCategories, AdminFeedback, AdminSnippets, AdminTeam } from "./pages/admin-tools";
 import ArticlePage from "./pages/article";
 import Home from "./pages/home";
 import NotFound from "./pages/not-found";
@@ -26,6 +26,7 @@ const router = createBrowserRouter([
   { path: "/admin/bausteine", element: <AdminSnippets /> },
   { path: "/admin/artikel", element: <AdminFeedback /> },
   { path: "/admin/kategorien", element: <AdminCategories /> },
+  { path: "/admin/team", element: <AdminTeam /> },
   { path: "/admin/:id", element: <Admin /> },
   { path: "/anmelden", element: <Redeem /> },
   { path: "*", element: <NotFound /> },

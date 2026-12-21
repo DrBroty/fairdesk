@@ -8,15 +8,15 @@ import { api } from "@/utils/api";
 import { useAuth } from "@/utils/auth";
 import { getCategories } from "@/utils/categories";
 import { shortDate } from "@/utils/date";
-import { t } from "@/utils/i18n";
+import { LANG, t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
 
 // Textbausteine, Kategorien und Artikel-Feedback im Support-Postfach. Deutsch + Englisch (t()).
 
 const field = "w-full rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-[16px] outline-none transition focus:border-blue focus:bg-background";
 
-/** Rahmen für Admin-Seiten: Anmeldung prüfen, Kopfzeile, Zurück zum Postfach */
-function AdminPage({ title, children }: { title: string; children: React.ReactNode }) {
+/** Rahmen für Postfach-Seiten: Rolle prüfen (adminOnly = Einstellungen), Kopfzeile, Zurück zum Postfach */
+function AdminPage({ title, adminOnly, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
   const { state } = useAuth();
   useEffect(() => {
     document.title = `${title} · ${t("Support-Postfach", "Support inbox")}`;
@@ -25,8 +25,10 @@ function AdminPage({ title, children }: { title: string; children: React.ReactNo
   return (
     <div className="flex min-h-full flex-col">
       <Header />
-      {state.status !== "in" || !state.user.admin ? (
-        <p className="p-10 text-center text-lg font-semibold">{t("Nur für den Support.", "Support team only.")}</p>
+      {state.status !== "in" || !state.user.team || (adminOnly && !state.user.admin) ? (
+        <p className="p-10 text-center text-lg font-semibold">
+          {state.status === "in" && state.user.team ? t("Das dürfen nur Admins.", "Only admins can do this.") : t("Nur für den Support.", "Support team only.")}
+        </p>
       ) : (
         <main className="w-full flex-1 px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10">
           <Link to="/admin" className="-ml-1 mb-2 inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[15px] font-medium text-blue underline underline-offset-2 hover:bg-secondary">
@@ -112,7 +114,7 @@ export function AdminSnippets() {
   }
 
   return (
-    <AdminPage title={t("Textbausteine", "Canned replies")}>
+    <AdminPage adminOnly title={t("Textbausteine", "Canned replies")}>
       <p className="mt-1 text-[15px] text-muted-foreground">{t("Fertige Antworten. Im Antwort-Feld über „Baustein“ einfügen.", "Ready-made answers. Insert them with “Snippet” in the answer box.")}</p>
       <div className="mt-5 space-y-3">
         {editing === "new" ? (
@@ -165,10 +167,10 @@ interface FeedbackData {
 export function AdminFeedback() {
   const [data, setData] = useState<FeedbackData | null>(null);
   const { state } = useAuth();
-  const isAdmin = state.status === "in" && state.user.admin;
+  const isTeam = state.status === "in" && state.user.team;
   useEffect(() => {
-    if (isAdmin) api<FeedbackData>("/api/admin/artikel-feedback").then(setData).catch((e: Error) => toast.error(e.message));
-  }, [isAdmin]);
+    if (isTeam) api<FeedbackData>("/api/admin/artikel-feedback").then(setData).catch((e: Error) => toast.error(e.message));
+  }, [isTeam]);
 
   return (
     <AdminPage title={t("Artikel-Feedback", "Article feedback")}>
@@ -297,9 +299,9 @@ export function AdminCategories() {
     void load();
   }
 
-  const iconBtn = "btn-outline grid size-8 place-items-center rounded-md disabled:opacity-40";
+  const iconBtn = "btn-outline grid size-11 place-items-center rounded-md disabled:opacity-40";
   return (
-    <AdminPage title={t("Kategorien", "Categories")}>
+    <AdminPage adminOnly title={t("Kategorien", "Categories")}>
       <p className="mt-1 text-[15px] text-muted-foreground">{t("Themen im Formular „Problem melden“ und in Discord. Ausgeblendete Kategorien behalten ihre alten Anfragen.", "Topics in “Report a problem” and in Discord. Hidden categories keep their old requests.")}</p>
       <div className="mt-5 space-y-3">
         {editing === "new" ? (
@@ -319,15 +321,15 @@ export function AdminCategories() {
                   <CategoryForm start={c} onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
                 </li>
               ) : (
-                <li key={c.id} className={cn("rounded-xl bg-secondary p-4", !c.active && "opacity-70")}>
+                <li key={c.id} className={cn("rounded-xl p-4", c.active ? "bg-secondary" : "border border-dashed border-control-border")}>
                   <div className="flex flex-wrap items-start gap-2">
                     <div className="min-w-0 flex-1 basis-40">
                       <p className="font-semibold">
-                        {c.de}
+                        {LANG === "en" ? c.en : c.de}
                         {!c.active && <span className="ml-2 rounded-md bg-fill px-2 py-0.5 text-xs font-semibold text-muted-foreground">{t("ausgeblendet", "hidden")}</span>}
                       </p>
                       <p className="text-sm text-muted-foreground">
-                        {c.en} · {c.tickets === 1 ? t("1 Anfrage", "1 request") : t(`${c.tickets} Anfragen`, `${c.tickets} requests`)}
+                        {LANG === "en" ? c.de : c.en} · {c.tickets === 1 ? t("1 Anfrage", "1 request") : t(`${c.tickets} Anfragen`, `${c.tickets} requests`)}
                       </p>
                     </div>
                     <div className="flex gap-2">
@@ -353,6 +355,153 @@ export function AdminCategories() {
           </ul>
         )}
       </div>
+    </AdminPage>
+  );
+}
+
+type Role = "admin" | "agent" | "viewer";
+
+interface Member {
+  email: string;
+  role: Role;
+  fixed: boolean;
+  lastSeenAt: string | null;
+}
+
+const ROLES: { id: Role; name: () => string; can: () => string }[] = [
+  { id: "admin", name: () => t("Admin", "Admin"), can: () => t("darf alles, auch Team, Kategorien, Textbausteine und Löschen", "can do everything, including team, categories, canned replies and deleting") },
+  { id: "agent", name: () => t("Agent", "Agent"), can: () => t("beantwortet Anfragen, ändert Status und Thema", "answers requests, changes status and topic") },
+  { id: "viewer", name: () => t("Lesen", "Read only"), can: () => t("darf nur ansehen", "can only look") },
+];
+
+const roleOptions = () => ROLES.map((r) => <option key={r.id} value={r.id}>{r.name()}</option>);
+const select = "h-11 rounded-md border border-control-border bg-background px-2 text-[16px]";
+
+export function AdminTeam() {
+  const [list, setList] = useState<Member[] | null>(null);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("agent");
+  const [busy, setBusy] = useState(false);
+  const { state } = useAuth();
+  const isAdmin = state.status === "in" && state.user.admin;
+  const me = state.status === "in" ? state.user.email : "";
+
+  const load = () => api<Member[]>("/api/admin/team").then(setList).catch((e: Error) => toast.error(e.message));
+  useEffect(() => {
+    if (isAdmin) void load();
+  }, [isAdmin]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const known = list?.find((m) => m.email === email.trim().toLowerCase());
+    if (known && !known.fixed) return void toast.error(t("Diese Person ist schon im Team. Ändere die Rolle unten.", "This person is already on the team. Change the role below."));
+    setBusy(true);
+    try {
+      await api("/api/admin/team", { json: { email, role } });
+      toast.success(t("Hinzugefügt.", "Added."));
+      setEmail("");
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** sich selbst herabstufen oder entfernen: erst fragen, danach ist diese Seite weg */
+  const askSelf = (title: string, confirmLabel: string) =>
+    ask({ title, text: t("Danach kannst du diese Seite nicht mehr öffnen.", "After that you can no longer open this page."), confirmLabel, cancelLabel: t("Abbrechen", "Cancel"), danger: true });
+
+  async function change(m: Member, next: Role) {
+    if (m.email === me && !(await askSelf(t("Deine eigene Rolle ändern?", "Change your own role?"), t("Rolle ändern", "Change role")))) return;
+    try {
+      await api("/api/admin/team", { json: { email: m.email, role: next } });
+      toast.success(t("Rolle geändert.", "Role changed."));
+      if (m.email === me) return window.location.assign("/admin");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    void load();
+  }
+
+  async function remove(m: Member) {
+    const ok =
+      m.email === me
+        ? await askSelf(t("Dich selbst entfernen?", "Remove yourself?"), t("Entfernen", "Remove"))
+        : await ask({
+            title: t(`${m.email} entfernen?`, `Remove ${m.email}?`),
+            text: t("Der Zugang zum Postfach ist sofort weg. Geschriebene Antworten bleiben.", "Access to the inbox ends immediately. Answers they wrote stay."),
+            confirmLabel: t("Entfernen", "Remove"),
+            cancelLabel: t("Abbrechen", "Cancel"),
+            danger: true,
+          });
+    if (!ok) return;
+    try {
+      await api("/api/admin/team/entfernen", { json: { email: m.email } });
+      toast.success(t("Entfernt.", "Removed."));
+      if (m.email === me) return window.location.assign("/");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    void load();
+  }
+
+  return (
+    <AdminPage adminOnly title={t("Team", "Team")}>
+      <dl className="mt-3 max-w-2xl space-y-1 text-[15px]">
+        {ROLES.map((r) => (
+          <div key={r.id}>
+            <dt className="inline font-semibold">{r.name()}</dt> <dd className="inline text-muted-foreground">{r.can()}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <form onSubmit={add} className="mt-6 max-w-2xl rounded-xl border border-border p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 basis-56">
+            <label htmlFor="tm-email" className="mb-1.5 block font-semibold">{t("Mail-Adresse", "Email address")}</label>
+            <input id="tm-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("name@beispiel.de", "name@example.com")} className="h-11 w-full rounded-md border border-control-border bg-background px-3 text-[16px] outline-none focus:border-blue" />
+          </div>
+          <div>
+            <label htmlFor="tm-role" className="mb-1.5 block font-semibold">{t("Rolle", "Role")}</label>
+            <select id="tm-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className={select}>{roleOptions()}</select>
+          </div>
+          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 font-semibold text-blue-foreground disabled:opacity-50">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {t("Hinzufügen", "Add")}
+          </button>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">{t("Die Person bekommt keine Mail. Sie meldet sich mit dieser Adresse unter „Anmelden“ an.", "The person gets no email. They sign in with this address under “Sign in”.")}</p>
+      </form>
+
+      {list === null ? (
+        <Spinner />
+      ) : (
+        <ul className="mt-6 max-w-2xl divide-y divide-border rounded-xl border border-border">
+          {list.map((m) => (
+            <li key={m.email} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="break-all font-semibold">
+                  {m.email} {m.email === me && <span className="font-normal text-muted-foreground">{t("(du)", "(you)")}</span>}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {m.lastSeenAt ? t(`Zuletzt angemeldet: ${shortDate(m.lastSeenAt)}`, `Last sign-in: ${shortDate(m.lastSeenAt)}`) : t("Noch nie angemeldet", "Never signed in")}
+                </p>
+              </div>
+              {m.fixed ? (
+                <p className="text-sm text-muted-foreground">{t("Admin, fest in der .env", "Admin, fixed in .env")}</p>
+              ) : (
+                <div className="flex gap-2">
+                  <select value={m.role} aria-label={t(`Rolle von ${m.email}`, `Role of ${m.email}`)} onChange={(e) => void change(m, e.target.value as Role)} className={select}>{roleOptions()}</select>
+                  <button type="button" onClick={() => void remove(m)} aria-label={t(`${m.email} entfernen`, `Remove ${m.email}`)} className="btn-danger grid size-11 place-items-center rounded-md">
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </AdminPage>
   );
 }

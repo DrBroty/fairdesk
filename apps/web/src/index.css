@@ -13,6 +13,7 @@
   --color-tertiary: var(--tertiary);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-control-border: var(--control-border);
   --color-sidebar: var(--sidebar);
   --color-blue: var(--blue);
   --color-blue-foreground: var(--blue-foreground);

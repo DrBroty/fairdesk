@@ -135,6 +135,13 @@ export async function migrate() {
     -- "anderes" muss es immer geben (Rückfall)
     INSERT INTO support.categories (id, label_de, label_en, position) VALUES ('anderes', 'Etwas anderes', 'Something else', 999) ON CONFLICT (id) DO NOTHING;
 
+    -- Team mit Rollen (team.ts). Adressen aus SUPPORT_ADMINS stehen nicht hier, sie sind immer Admin.
+    CREATE TABLE IF NOT EXISTS support.team (
+      email text PRIMARY KEY,
+      role text NOT NULL CHECK (role IN ('admin', 'agent', 'viewer')),
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+
     -- Anmelde-Links für Support-Mitarbeiter (auth.ts): einmal nutzbar, 15 Minuten
     CREATE TABLE IF NOT EXISTS support.login_links (
       token_hash text PRIMARY KEY,

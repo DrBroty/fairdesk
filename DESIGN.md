@@ -38,7 +38,7 @@ Nur CSS-Variablen aus `src/colors.css`, nie feste Hex-Werte in Komponenten.
 ## 4. Responsiv
 
 - Alle Breiten ab 320 px, Tablet, PC. Antippflächen mindestens 44 px. iPhone-PWA: `env(safe-area-inset-*)` beachten.
-- Texte: Deutsch und Englisch mit `t("…", "…")`. Das Postfach ist nur Deutsch.
+- Texte: Deutsch und Englisch mit `t("…", "…")`. Das gilt auch fürs Postfach.
 
 ## 5. Prüfen vor dem Merge (jede UI-Änderung)
 

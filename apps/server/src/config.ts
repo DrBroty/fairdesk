@@ -83,5 +83,5 @@ export function checkConfig() {
   if (config.prod && !config.smtpUrl) throw new Error("EMAIL_SMTP_URL fehlt: ohne Mailversand gibt es keine Anmelde-Links und Antworten.");
 }
 
-/** steht in SUPPORT_ADMINS (.env) */
-export const isAdminEmail = (email: string | null | undefined) => !!email && config.admins.includes(email.trim().toLowerCase());
+/** steht in SUPPORT_ADMINS (.env): immer Admin. Rolle für alle anderen: team.ts, roleOf */
+export const isEnvAdmin = (email: string | null | undefined) => !!email && config.admins.includes(email.trim().toLowerCase());

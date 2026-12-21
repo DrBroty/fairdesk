@@ -5,6 +5,7 @@ import { sql } from "./db";
 import { blindIndex, currentVersion, decryptField, encryptField } from "./datacrypt";
 import { sendMail } from "./mail";
 import { mailHtml } from "./mailhtml";
+import { notifyList } from "./team";
 
 export const STATUSES = ["open", "answered", "closed"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -217,11 +218,11 @@ export async function recentMessages(ticketId: string) {
 
 // ---------- Benachrichtigungen ----------
 
-/** Hinweis-Mail an alle Admins (SUPPORT_ADMINS). true, wenn mindestens eine rausging. Wirft nie. */
+/** Hinweis-Mail an alle Admins und Agenten (team.ts). true, wenn mindestens eine rausging. Wirft nie. */
 export async function notifyAdminsText(title: string, text: string, url: string): Promise<boolean> {
   let any = false;
   const html = mailHtml({ titel: title.slice(0, 200), absaetze: text.replace(/\n+Beantworten:$|\n+Zum Postfach:$/, "").split(/\n{2,}/), knopf: { text: "Im Postfach öffnen", link: url } });
-  for (const to of config.admins) {
+  for (const to of await notifyList()) {
     any = (await sendMail({ to, subject: title.slice(0, 200), text: `${text}\n${url}`, html })) || any;
   }
   return any;
