@@ -164,7 +164,7 @@ export function AdminSla() {
             )}
           </fieldset>
 
-          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile rounded-md bg-support px-5 font-semibold text-support-foreground disabled:opacity-50">
+          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile btn-action rounded-md px-5 font-semibold disabled:opacity-50">
             {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
           </button>
         </form>

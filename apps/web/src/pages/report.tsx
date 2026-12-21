@@ -211,7 +211,7 @@ export default function Report() {
               )}
               {error && <p role="alert" className="mb-5 rounded-xl border-2 border-red px-4 py-3 font-semibold text-red">{error}</p>}
               <div className="flex flex-wrap items-center gap-3">
-                <button type="submit" disabled={busy || !token} className="btn-tactile flex h-13 items-center gap-2.5 rounded-md bg-support px-7 text-lg font-bold text-support-foreground disabled:opacity-50">
+                <button type="submit" disabled={busy || !token} className="btn-tactile btn-action flex h-13 items-center gap-2.5 rounded-md px-7 text-lg font-bold disabled:opacity-50">
                   {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
                   {t("Absenden", "Send")}
                 </button>

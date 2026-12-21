@@ -92,7 +92,7 @@ function WriteToUs({ subject }: { subject: string }) {
         {t("Ohne Konto. Die Antwort kommt per Mail, und du siehst jederzeit, wer gerade dran ist.", "No account needed. The answer comes by email, and you can always see whose turn it is.")}
       </p>
       <div className="min-h-8 flex-1" />
-      <Link to="/melden" state={{ subject }} className="btn-tactile btn-user inline-flex h-13 items-center gap-2.5 self-start rounded-md px-6 text-lg font-bold">
+      <Link to="/melden" state={{ subject }} className="btn-tactile btn-action inline-flex h-13 items-center gap-2.5 self-start rounded-md px-6 text-lg font-bold">
         <MessageSquarePlus className="size-5" /> {t("Problem melden", "Report a problem")}
       </Link>
     </>
@@ -122,7 +122,7 @@ function YourRequests({ list }: { list: MyTicket[] }) {
       </ul>
       <div className="min-h-6 flex-1" />
       <div className="flex flex-wrap gap-3">
-        <Link to="/anfragen" className="btn-tactile btn-user inline-flex h-12 items-center rounded-md px-5 font-bold">{t("Alle ansehen", "See all")}</Link>
+        <Link to="/anfragen" className="btn-tactile btn-action inline-flex h-12 items-center rounded-md px-5 font-bold">{t("Alle ansehen", "See all")}</Link>
         <Link to="/melden" className="inline-flex h-12 items-center rounded-md border border-desk-muted px-5 font-semibold">{t("Neues Problem melden", "Report a new problem")}</Link>
       </div>
     </>

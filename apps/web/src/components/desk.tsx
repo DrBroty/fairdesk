@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Inbox, LogOut, Menu, MessageSquareText, Tags, ThumbsUp, Timer, Users, X } from "lucide-react";
+import { ArrowLeftRight, Inbox, LogOut, Menu, MessageSquareText, Palette, Tags, ThumbsUp, Timer, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth, useMaybeUser } from "@/utils/auth";
@@ -7,7 +7,7 @@ import { cn } from "@/utils/tw";
 import { SupportLogo } from "./logo";
 import { Spinner, useConfig, useSignOut } from "./shell";
 
-// Shell of the team side: green menu on the left (PC) or on top (phone), work area next to it.
+// Shell of the team side: menu in the support color on the left (PC) or on top (phone), work area next to it.
 
 const items = () => [
   { to: "/admin", icon: Inbox, label: t("Postfach", "Inbox"), admin: false },
@@ -15,6 +15,7 @@ const items = () => [
   { to: "/admin/kategorien", icon: Tags, label: t("Kategorien", "Categories"), admin: true },
   { to: "/admin/sla", icon: Timer, label: t("Fristen", "Deadlines"), admin: true },
   { to: "/admin/team", icon: Users, label: t("Team", "Team"), admin: true },
+  { to: "/admin/aussehen", icon: Palette, label: t("Aussehen", "Look"), admin: true },
   { to: "/admin/artikel", icon: ThumbsUp, label: t("Feedback", "Feedback"), admin: false },
 ];
 
@@ -106,7 +107,7 @@ export function Desk({ children, adminOnly, fill }: { children: React.ReactNode;
               : t(`Melde dich mit deiner Team-Adresse an, um Anfragen an ${config?.productName ?? "uns"} zu beantworten.`, `Sign in with your team address to answer requests to ${config?.productName ?? "us"}.`)}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to={team ? "/admin" : "/anmelden"} className="btn-tactile rounded-md btn-user px-5 py-2.5 font-bold">{team ? t("Zum Postfach", "To the inbox") : t("Anmelden", "Sign in")}</Link>
+            <Link to={team ? "/admin" : "/anmelden"} className="btn-tactile rounded-md btn-action px-5 py-2.5 font-bold">{team ? t("Zum Postfach", "To the inbox") : t("Anmelden", "Sign in")}</Link>
             <Link to="/" className="rounded-md border border-desk-muted px-5 py-2.5 font-semibold">{t("Zur Hilfe", "To the help")}</Link>
           </div>
         </div>

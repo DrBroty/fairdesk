@@ -1,73 +1,19 @@
-/* Fairdesk colors: two sides, one desk.
-   Lilac always means the person who asks, green always means support. In both parts of the app.
+/* What all themes share. The colors of the two sides are in themes.css.
    Components use these variables only, never fixed hex values (DESIGN.md). */
 @layer base {
   :root {
-    --background: #ffffff;
-    --foreground: #17131f;
-    --secondary: #f3f1f8;
-    --border: #dfdbea;
-    --control-border: #8d85a3;
-    --muted-foreground: #595369;
-    --fill: rgb(23 19 31 / 0.08);
-
-    /* The person who asks: large field, message, text on it */
-    --user: #d6c8ff;
-    --user-soft: #ece5ff;
-    --user-strong: #8f70ee;
-    --user-foreground: #17131f;
-    --user-muted: #463c63;
-    --user-button: #d6c8ff;
-
-    /* Support: buttons and links */
-    --support: #0f4a3c;
-    --support-foreground: #ffffff;
-    --support-soft: #dcefe7;
-    /* Support: large fields and the team menu (stays dark in dark mode) */
-    --desk: #0f4a3c;
-    --desk-foreground: #ffffff;
-    --desk-muted: #c4ddd4;
-    --desk-line: #3a6d60;
-
+    --fill: color-mix(in srgb, var(--foreground) 9%, transparent);
     --red: #b3261e;
     --red-foreground: #ffffff;
     --green: #1b6e42;
-    --orange: #8a4b00;
-    --orange-soft: #fdeccf;
-
     --radius: 0.625rem;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --background: #14121a;
-      --foreground: #f0edf7;
-      --secondary: #1f1c28;
-      --border: #353042;
-      --control-border: #736b8a;
-      --muted-foreground: #b3acc5;
-      --fill: rgb(240 237 247 / 0.1);
-
-      --user: #3a2f66;
-      --user-soft: #2d2650;
-      --user-strong: #b9a3ff;
-      --user-foreground: #f0edf7;
-      --user-muted: #cfc4f2;
-      --user-button: #c4b2ff;
-
-      --support: #7fd8b8;
-      --support-foreground: #08261e;
-      --support-soft: #17362d;
-      --desk: #12382f;
-      --desk-foreground: #eaf6f1;
-      --desk-muted: #afcfc4;
-      --desk-line: #2f5f52;
-
       --red: #ff8f86;
       --red-foreground: #2a0705;
       --green: #6fd29a;
-      --orange: #ffc06b;
-      --orange-soft: #3a2a10;
     }
   }
 }

@@ -116,7 +116,7 @@ function Helpful({ slug }: { slug: string }) {
             className="field resize-y leading-relaxed"
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void send(false)} className="flex items-center gap-1.5 btn-tactile rounded-md bg-support px-4 py-2 font-semibold text-support-foreground">
+            <button type="button" onClick={() => void send(false)} className="flex items-center gap-1.5 btn-tactile btn-action rounded-md px-4 py-2 font-semibold">
               {t("Absenden", "Send")}
             </button>
             <Link to="/melden" className="btn-outline flex items-center gap-1.5 rounded-md px-4 py-2 font-medium">
@@ -199,7 +199,7 @@ export default function ArticlePage() {
             <div className="py-10">
               <p className="text-2xl font-bold">{error}</p>
               <p className="mt-2 text-muted-foreground">{t("Vielleicht heißt er jetzt anders. Die Suche findet ihn.", "It may have a new name. Search will find it.")}</p>
-              <Link to="/" className="btn-tactile mt-6 inline-flex h-12 items-center rounded-md bg-support px-5 font-bold text-support-foreground">{t("Hilfe durchsuchen", "Search help")}</Link>
+              <Link to="/" className="btn-tactile btn-action mt-6 inline-flex h-12 items-center rounded-md px-5 font-bold">{t("Hilfe durchsuchen", "Search help")}</Link>
             </div>
           ) : !article ? (
             <Spinner />
@@ -232,7 +232,7 @@ export default function ArticlePage() {
                   <p className="text-2xl font-extrabold tracking-tight">{t("Noch eine Frage offen?", "Still have a question?")}</p>
                   <p className="mt-1 text-desk-muted">{t("Schreib uns, die Antwort kommt per Mail.", "Write to us, the answer comes by email.")}</p>
                 </div>
-                <Link to="/melden" className="btn-tactile btn-user inline-flex h-12 items-center gap-2 rounded-md px-5 font-bold">
+                <Link to="/melden" className="btn-tactile btn-action inline-flex h-12 items-center gap-2 rounded-md px-5 font-bold">
                   <MessageSquarePlus className="size-5" /> {t("Problem melden", "Report a problem")}
                 </Link>
               </div>

@@ -485,7 +485,7 @@ function Start({ first, waiting }: { first: string | null; waiting: number }) {
           {waiting === 0 ? t("Niemand wartet", "Nobody is waiting") : waiting === 1 ? t("1 Person wartet auf euch", "1 person is waiting") : t(`${waiting} Personen warten auf euch`, `${waiting} people are waiting`)}
         </p>
         {first && (
-          <Link to={`/admin/${first}`} className="btn-tactile mt-8 inline-flex h-13 items-center gap-2.5 rounded-md bg-support px-6 text-lg font-bold text-support-foreground">
+          <Link to={`/admin/${first}`} className="btn-tactile btn-action mt-8 inline-flex h-13 items-center gap-2.5 rounded-md px-6 text-lg font-bold">
             {t("Mit der obersten anfangen", "Start with the top one")} <ArrowRight className="size-5" />
           </Link>
         )}

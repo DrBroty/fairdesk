@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/web/public/icon.svg" alt="Fairdesk logo" width="96" height="96">
+<img src="apps/web/public/themes/apricot/icon.svg" alt="Fairdesk logo" width="96" height="96">
 
 # Fairdesk
 
@@ -45,6 +45,7 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 - 🔁 **Whose turn is it?** Every request says it, in the same words for customers and team
 - 👍 **"Was this helpful?"** on every article, stored without IP or cookie
 - 📱 **Installable web app (PWA)** from 320 px phones to desktop, light and dark mode
+- 🎨 **Four color themes**, light and dark, one click in the inbox
 - 🌍 **German and English** everywhere, team inbox included
 
 **For your team**
@@ -139,7 +140,11 @@ Everything is set in `.env`. The most important settings:
 
 All options with explanations: [`.env.example`](.env.example).
 
-**Your own look:** request categories in the inbox under *Kategorien*, articles in `content/de` and `content/en`, logo in `apps/web/public/`, colors in `apps/web/src/colors.css`.
+**Your own look:** pick one of four color themes in the inbox under *Look*. It also changes emails, Discord posts and the app icon.
+
+<img src="docs/themes.png" alt="The four color themes: apricot, berry, butter, lilac" width="900">
+
+Request categories are in the inbox under *Categories*, articles in `content/de` and `content/en`. Your own app icon: put `icon.svg`, `icon.png`, `logo-192.png`, `apple-touch-icon.png`, `maskable-192.png` and `maskable-512.png` into `apps/web/public/`, they win over the theme. Your own colors: `apps/web/src/themes.css`.
 
 ## 🛠 Development
 

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { getArticle, listArticles } from "./articles";
 import { config } from "./config";
+import { theme, themeId } from "./themes";
 
 const SECURITY = {
   "x-content-type-options": "nosniff",
@@ -21,6 +22,8 @@ const CSP = [
 ].join("; ");
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// a new theme needs a new address for the icons, otherwise browsers keep the old ones
+const iconVersion = (s: string) => s.replace(/\?v=(\d+)/g, `?v=$1-${themeId()}`);
 const NOINDEX = "noindex, nofollow, noarchive, nosnippet";
 
 /**
@@ -54,8 +57,8 @@ export async function serveStatic(url: URL): Promise<Response> {
   if (url.pathname === "/manifest.webmanifest") {
     const f = Bun.file(path.join(root, "manifest.webmanifest"));
     if (await f.exists()) {
-      const m = { ...(await f.json()), name: `Support · ${config.productName}` };
-      return new Response(JSON.stringify(m), { headers: { ...SECURITY, "content-type": "application/manifest+json", "cache-control": "no-cache" } });
+      const m = { ...(await f.json()), name: `Support · ${config.productName}`, theme_color: theme().support };
+      return new Response(iconVersion(JSON.stringify(m)), { headers: { ...SECURITY, "content-type": "application/manifest+json", "cache-control": "no-cache" } });
     }
   }
   let rel: string;
@@ -66,7 +69,9 @@ export async function serveStatic(url: URL): Promise<Response> {
   }
   const file = path.resolve(root, `.${path.posix.normalize(`/${rel}`)}`);
   if (file.startsWith(root + path.sep) && !file.endsWith(path.sep)) {
-    const f = Bun.file(file);
+    let f = Bun.file(file);
+    // icons: your own file directly in public/ wins, otherwise the one of the theme
+    if (path.dirname(file) === root && !(await f.exists())) f = Bun.file(path.join(root, "themes", themeId(), path.basename(file)));
     if (await f.exists()) {
       const immutable = path.basename(file).startsWith("chunk-");
       return new Response(f, {
@@ -77,7 +82,9 @@ export async function serveStatic(url: URL): Promise<Response> {
   const index = Bun.file(path.join(root, "index.html"));
   if (!(await index.exists())) return new Response("Web-App nicht gebaut (bun run build)", { status: 503 });
   const head = await pageHead(url.pathname);
-  const html = (await index.text())
+  const html = iconVersion(await index.text())
+    .replace("<html ", `<html data-theme="${themeId()}" `)
+    .replace(/(<meta name="theme-color" content=")[^"]*(" media="\(prefers-color-scheme: ?dark\)")/, `$1${theme().dark}$2`)
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(head.title)}</title>`)
     .replace(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${esc(head.description)}" />`)
     .replace(

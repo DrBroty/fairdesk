@@ -26,6 +26,7 @@ const EN: Record<string, string> = {
   "Diese Adresse steht in SUPPORT_ADMINS und ist immer Admin.": "This address is in SUPPORT_ADMINS and is always an admin.",
   "Diese Anfrage hat schon sehr viele Anhänge. Bitte ohne Anhang senden.": "This request already has very many attachments. Please send without one.",
   "Diese Person ist nicht im Team.": "This person is not on the team.",
+  "Dieses Thema gibt es nicht.": "This theme does not exist.",
   "Diese Rolle gibt es nicht.": "This role does not exist.",
   "Ein Anhang ist leer.": "An attachment is empty.",
   "Ein Anhang ist zu groß (höchstens 5 MB).": "An attachment is too large (at most 5 MB).",

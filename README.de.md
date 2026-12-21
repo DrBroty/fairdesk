@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/web/public/icon.svg" alt="Fairdesk-Logo" width="96" height="96">
+<img src="apps/web/public/themes/apricot/icon.svg" alt="Fairdesk-Logo" width="96" height="96">
 
 # Fairdesk
 
@@ -45,6 +45,7 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 - 🔁 **Wer ist dran?** Steht an jeder Anfrage, für Kunden und Team mit denselben Worten
 - 👍 **„Hat das geholfen?“** unter jedem Artikel, ohne IP und Cookie gespeichert
 - 📱 **Installierbare Web-App (PWA)** vom 320-px-Handy bis zum PC, hell und dunkel
+- 🎨 **Vier Farb-Themen**, hell und dunkel, mit einem Klick im Postfach
 - 🌍 **Deutsch und Englisch** überall, auch im Team-Postfach
 
 **Für dein Team**
@@ -139,7 +140,11 @@ Alles steht in der `.env`. Die wichtigsten:
 
 Alle Einstellungen mit Erklärung: [`.env.example`](.env.example).
 
-**Eigener Look:** Anfrage-Kategorien im Postfach unter *Kategorien*, Artikel in `content/de` und `content/en`, Logo in `apps/web/public/`, Farben in `apps/web/src/colors.css`.
+**Eigener Look:** Wähle im Postfach unter *Aussehen* eins von vier Farb-Themen. Mails, Discord und das App-Icon ändern sich mit.
+
+<img src="docs/themes.png" alt="Die vier Farb-Themen: Aprikose, Beere, Butter, Flieder" width="900">
+
+Anfrage-Kategorien stehen im Postfach unter *Kategorien*, Artikel in `content/de` und `content/en`. Eigenes App-Icon: `icon.svg`, `icon.png`, `logo-192.png`, `apple-touch-icon.png`, `maskable-192.png` und `maskable-512.png` nach `apps/web/public/` legen, sie gehen vor. Eigene Farben: `apps/web/src/themes.css`.
 
 ## 🛠 Entwicklung
 

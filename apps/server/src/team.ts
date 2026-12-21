@@ -1,5 +1,5 @@
 // Team with roles, managed in the inbox at /admin/team (admins only).
-//   admin   may do everything: team, SLA, categories, canned replies, delete requests
+//   admin   may do everything: team, SLA, look, categories, canned replies, delete requests
 //   agent   works on requests: answer, notes, status, priority, topic
 //   viewer  may only look
 // Addresses in SUPPORT_ADMINS (.env) are always admin and cannot be changed in the app, so nobody locks themselves out.

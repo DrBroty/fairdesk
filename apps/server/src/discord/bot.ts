@@ -9,6 +9,7 @@ import {
   addMessage, cleanBody, createTicket, getTicket, MAX_NAME, MAX_SUBJECT, notifyAdmins, oneLine, type Ticket,
 } from "../tickets";
 import { Gateway, INTENTS, type Ereignis } from "./gateway";
+import { theme } from "../themes";
 import { makeRest, type Rest } from "./rest";
 
 const OPEN = "fairdesk:open";
@@ -17,7 +18,8 @@ const CLOSE = "fairdesk:close";
 /** messages per ticket and day from Discord (flood protection) */
 export const MAX_PER_DAY = 200;
 const SNOWFLAKE = /^\d{5,25}$/;
-const COLOR = 0x0f4a3c;
+/** the support color of the theme, for messages posted from now on */
+const color = () => Number.parseInt(theme().support.slice(1), 16);
 /** embed description: at most 4096 characters */
 const MAX_PART = 4000;
 
@@ -153,7 +155,7 @@ export class DiscordBot {
       }
     }
     const msg = (await this.rest("POST", `/channels/${this.o.channel}/messages`, {
-      embeds: [{ title: `${config.productName} ${this.t.panelTitle}`, description: this.t.panel, color: COLOR }],
+      embeds: [{ title: `${config.productName} ${this.t.panelTitle}`, description: this.t.panel, color: color() }],
       components: [{ type: 1, components: [{ type: 2, style: 1, label: this.t.open, emoji: { name: "🎫" }, custom_id: OPEN }] }],
     })) as { id: string };
     await sql`INSERT INTO support.discord_state (key, value) VALUES (${key}, ${msg.id})
@@ -233,7 +235,7 @@ export class DiscordBot {
       await this.rest("POST", `/channels/${thread.id}/messages`, {
         content: `<@${user.id}>${role ? ` <@&${role}>` : ""}`,
         allowed_mentions: { users: [user.id], roles: role ? [role] : [] },
-        embeds: [{ title: `#${ticket.number} · ${subject}`, description: [text, "", this.t.intro].join("\n").slice(0, MAX_PART), color: COLOR }],
+        embeds: [{ title: `#${ticket.number} · ${subject}`, description: [text, "", this.t.intro].join("\n").slice(0, MAX_PART), color: color() }],
         components: [{ type: 1, components: [{ type: 2, style: 2, label: this.t.close, emoji: { name: "🔒" }, custom_id: CLOSE }] }],
       });
       await this.editReply(i, this.t.created(ticket.number, thread.id));
@@ -295,7 +297,7 @@ export class DiscordBot {
             {
               ...(n === 0 ? { author: { name: `${p.agent ? `${p.agent} · ` : ""}${config.productName} ${this.t.support}` } } : {}),
               description: part,
-              color: COLOR,
+              color: color(),
               ...(n === parts.length - 1 ? { footer: { text: `${this.t.request} #${ticket.number}` }, timestamp: new Date().toISOString() } : {}),
             },
           ],

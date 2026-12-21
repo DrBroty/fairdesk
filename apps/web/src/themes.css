@@ -1,0 +1,211 @@
+/* Color themes. An admin picks one in the inbox ("Look"), the server writes data-theme into <html> (server/src/themes.ts).
+   Every theme has three colors with a fixed job:
+     user*     the person who asks, always on the left
+     support*  the team, always on the right (desk* = large fields and the team menu)
+     action    the one main button
+   Works on any element, so the picker shows real previews. themes.test.ts checks names, contrast and light/dark. */
+@layer base {
+  :root, [data-theme="apricot"] {
+    --background: #ffffff;
+    --foreground: #141824;
+    --secondary: #f2f4f8;
+    --border: #dbe0ea;
+    --control-border: #7d879c;
+    --muted-foreground: #515a6d;
+    --user: #ffc7a1;
+    --user-soft: #ffe8d9;
+    --user-strong: #c9622a;
+    --user-foreground: #141824;
+    --user-muted: #5e3a25;
+    --support: #17386b;
+    --support-foreground: #ffffff;
+    --support-soft: #dfe9f7;
+    --desk: #17386b;
+    --desk-foreground: #ffffff;
+    --desk-muted: #c3d3ea;
+    --desk-line: #48669a;
+    --action: #ffd447;
+    --action-foreground: #141824;
+    --orange: #6b5200;
+    --orange-soft: #fff3b8;
+    --mark-user: #ff9e5e;
+    --mark-support: #17386b;
+  }
+  [data-theme="berry"] {
+    --background: #ffffff;
+    --foreground: #1b1419;
+    --secondary: #f6f2f4;
+    --border: #e6dce1;
+    --control-border: #8c7c86;
+    --muted-foreground: #5e5059;
+    --user: #b7dcfb;
+    --user-soft: #dceefd;
+    --user-strong: #2f7fc1;
+    --user-foreground: #1b1419;
+    --user-muted: #294a66;
+    --support: #6a1b45;
+    --support-foreground: #ffffff;
+    --support-soft: #f5d5e3;
+    --desk: #6a1b45;
+    --desk-foreground: #ffffff;
+    --desk-muted: #ecc5d6;
+    --desk-line: #985073;
+    --action: #ffd257;
+    --action-foreground: #1b1419;
+    --orange: #6b5200;
+    --orange-soft: #fff3b8;
+    --mark-user: #6db8f2;
+    --mark-support: #6a1b45;
+  }
+  [data-theme="butter"] {
+    --background: #ffffff;
+    --foreground: #12191c;
+    --secondary: #f1f5f6;
+    --border: #d9e2e5;
+    --control-border: #7a8b91;
+    --muted-foreground: #4d5c62;
+    --user: #ffdf8a;
+    --user-soft: #fff2cd;
+    --user-strong: #a87400;
+    --user-foreground: #12191c;
+    --user-muted: #57471b;
+    --support: #0b4a63;
+    --support-foreground: #ffffff;
+    --support-soft: #dbedf4;
+    --desk: #0b4a63;
+    --desk-foreground: #ffffff;
+    --desk-muted: #bcd9e4;
+    --desk-line: #3d7389;
+    --action: #ff9478;
+    --action-foreground: #12191c;
+    --orange: #97371b;
+    --orange-soft: #ffdacf;
+    --mark-user: #f7b92b;
+    --mark-support: #0b4a63;
+  }
+  [data-theme="lilac"] {
+    --background: #ffffff;
+    --foreground: #17131f;
+    --secondary: #f3f1f8;
+    --border: #dfdbea;
+    --control-border: #8d85a3;
+    --muted-foreground: #595369;
+    --user: #d6c8ff;
+    --user-soft: #ece5ff;
+    --user-strong: #8f70ee;
+    --user-foreground: #17131f;
+    --user-muted: #463c63;
+    --support: #0f4a3c;
+    --support-foreground: #ffffff;
+    --support-soft: #dcefe7;
+    --desk: #0f4a3c;
+    --desk-foreground: #ffffff;
+    --desk-muted: #c4ddd4;
+    --desk-line: #3a6d60;
+    --action: #ffd34d;
+    --action-foreground: #17131f;
+    --orange: #8a4b00;
+    --orange-soft: #fdeccf;
+    --mark-user: #b9a3ff;
+    --mark-support: #0f4a3c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root, [data-theme="apricot"] {
+      --background: #12151d;
+      --foreground: #eef1f7;
+      --secondary: #1c2130;
+      --border: #2f3648;
+      --control-border: #6f7b96;
+      --muted-foreground: #aab3c6;
+      --user: #6e3b1f;
+      --user-soft: #47291a;
+      --user-strong: #ffab78;
+      --user-foreground: #fff1e8;
+      --user-muted: #f2d0bc;
+      --support: #9dbdf2;
+      --support-foreground: #0b1d3c;
+      --support-soft: #1c3056;
+      --desk: #17305c;
+      --desk-foreground: #edf3fd;
+      --desk-muted: #b6c8e6;
+      --desk-line: #3a5687;
+      --action: #ffd447;
+      --action-foreground: #141824;
+      --orange: #ffdf7a;
+      --orange-soft: #3f3710;
+    }
+    [data-theme="berry"] {
+      --background: #161217;
+      --foreground: #f5eef2;
+      --secondary: #221b21;
+      --border: #3a2f37;
+      --control-border: #85747f;
+      --muted-foreground: #bdaeb7;
+      --user: #1f4a70;
+      --user-soft: #1b3550;
+      --user-strong: #8cc8fa;
+      --user-foreground: #eef7ff;
+      --user-muted: #c2dcf2;
+      --support: #f0a3c4;
+      --support-foreground: #3a0a22;
+      --support-soft: #521c39;
+      --desk: #551637;
+      --desk-foreground: #fdeef4;
+      --desk-muted: #e3bccd;
+      --desk-line: #7e4560;
+      --action: #ffd257;
+      --action-foreground: #1b1419;
+      --orange: #ffdf7a;
+      --orange-soft: #3f3710;
+    }
+    [data-theme="butter"] {
+      --background: #101618;
+      --foreground: #ebf2f4;
+      --secondary: #1a2326;
+      --border: #2c383c;
+      --control-border: #6a7c82;
+      --muted-foreground: #a7b7bc;
+      --user: #704c08;
+      --user-soft: #43300c;
+      --user-strong: #ffd06b;
+      --user-foreground: #fff6dc;
+      --user-muted: #f3dfae;
+      --support: #86cde6;
+      --support-foreground: #06222d;
+      --support-soft: #143a48;
+      --desk: #0d3a4d;
+      --desk-foreground: #e9f6fb;
+      --desk-muted: #aecfdc;
+      --desk-line: #33637a;
+      --action: #ff9478;
+      --action-foreground: #2a0e06;
+      --orange: #ffb29c;
+      --orange-soft: #4a241b;
+    }
+    [data-theme="lilac"] {
+      --background: #14121a;
+      --foreground: #f0edf7;
+      --secondary: #1f1c28;
+      --border: #353042;
+      --control-border: #736b8a;
+      --muted-foreground: #b3acc5;
+      --user: #3a2f66;
+      --user-soft: #2d2650;
+      --user-strong: #b9a3ff;
+      --user-foreground: #f0edf7;
+      --user-muted: #cfc4f2;
+      --support: #7fd8b8;
+      --support-foreground: #08261e;
+      --support-soft: #17362d;
+      --desk: #12382f;
+      --desk-foreground: #eaf6f1;
+      --desk-muted: #afcfc4;
+      --desk-line: #2f5f52;
+      --action: #ffd34d;
+      --action-foreground: #17131f;
+      --orange: #ffc06b;
+      --orange-soft: #3a2a10;
+    }
+  }
+}

@@ -13,6 +13,7 @@ import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
 import { allCategories, isKnownCategory, orderCategories, pickCategory, saveCategory, setCategoryActive } from "./categories";
 import { isPriority, saveSla, setPriority, slaOf, slaSettings } from "./sla";
 import { statusInfo } from "./status";
+import { isTheme, saveTheme } from "./themes";
 import { allowed, isRole, listTeam, removeMember, saveMember } from "./team";
 import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
 import {
@@ -382,6 +383,14 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
   if (path === "/api/admin/sla" && method === "POST") {
     const r = await saveSla(await body(req, 5_000));
     return "error" in r ? err(r.error, 400) : json(r.settings);
+  }
+
+  // Look: color theme for everyone
+  if (path === "/api/admin/aussehen" && method === "POST") {
+    const data = await body<{ theme?: unknown }>(req, 1_000);
+    if (!isTheme(data?.theme)) return err("Dieses Thema gibt es nicht.", 400);
+    await saveTheme(data.theme);
+    return json({ theme: data.theme });
   }
 
   // Categories ("Topic" in the form)

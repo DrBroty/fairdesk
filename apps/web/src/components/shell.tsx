@@ -57,13 +57,13 @@ export function Header() {
           </Link>
         )}
         {user ? (
-          <button type="button" onClick={() => void signOut()} title={user.email} aria-label={t("Abmelden", "Sign out")} className="btn-outline mr-1 grid size-11 shrink-0 place-items-center rounded-md">
+          <button type="button" onClick={() => void signOut()} title={user.email} aria-label={t("Abmelden", "Sign out")} className={cn("btn-outline mr-1 size-11 shrink-0 place-items-center rounded-md", user.team ? "hidden sm:grid" : "grid")}>
             <LogOut className="size-4.5" />
           </button>
         ) : (
           <NavLink to="/anmelden" className={(a) => cn(navLink(a), "hidden sm:block")}>{t("Anmelden", "Sign in")}</NavLink>
         )}
-        <Link to="/melden" className="btn-tactile flex h-11 shrink-0 items-center gap-2 rounded-md bg-support px-4 font-bold text-support-foreground">
+        <Link to="/melden" className="btn-tactile btn-action flex h-11 shrink-0 items-center gap-2 rounded-md px-4 font-bold">
           <MessageSquarePlus className="size-4.5" />
           <span className="hidden sm:inline">{t("Problem melden", "Report a problem")}</span>
           <span className="sm:hidden">{t("Melden", "Report")}</span>

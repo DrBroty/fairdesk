@@ -156,5 +156,24 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     assert.equal(team.url(), first);
     assert.equal(await team.inputValue("#reply"), "jk");
   });
+  await step("theme: preview, leaving brings the old one back, saving applies to everyone", async () => {
+    const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+    await team.goto(`${BASE}/admin/aussehen`);
+    const old = await theme(team);
+    await team.getByRole("radio", { name: /Beere/ }).check();
+    assert.equal(await theme(team), "berry");
+    await team.getByRole("link", { name: "Team", exact: true }).click();
+    await team.waitForURL("**/admin/team");
+    await team.waitForFunction((x) => document.documentElement.dataset.theme === x, old);
+    await team.goto(`${BASE}/admin/aussehen`);
+    await team.getByRole("radio", { name: /Beere/ }).check();
+    await button(team, "Für alle übernehmen").click();
+    await see(team, /^Gespeichert/);
+    await user.reload();
+    assert.equal(await theme(user), "berry");
+    await team.getByRole("radio", { name: /Aprikose/ }).check();
+    await button(team, "Für alle übernehmen").click();
+    await team.waitForFunction(() => document.querySelector("form button[type=submit]")?.disabled);
+  });
   await browser.close();
 })();

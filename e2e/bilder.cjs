@@ -38,6 +38,7 @@ async function seed(browser) {
   for (const [subject, body, name, email, category] of REQUESTS)
     made.push({ subject, ...(await post("/api/anfragen", { subject, body, name, email, category, lang: EN ? "en" : "de", meta: {}, files: [], website: "", form })) });
   await login(ctx);
+  await post("/api/admin/aussehen", { theme: process.env.THEME || "apricot" });
   const [lena, tom, , jonas] = made;
   const reply = (id, body, note = false) => post(`/api/admin/anfragen/${id}/antworten`, { body, note, close: false });
   await reply(lena.id, EN ? "Known issue, mail server is being checked." : "Bekannt, der Mailserver wird gerade geprüft.", true);
@@ -88,7 +89,7 @@ async function seed(browser) {
       await shot("/admin", "postfach", { full: false });
       await shot(`/admin/${made[0].id}`, "ticket", { full: false });
       await shot(`/admin/${made[0].id}`, "ticket-nutzersicht", { full: false, before: async () => { await page.getByRole("button", { name: EN ? "Their view" : "Nutzer-Sicht" }).click(); } });
-      for (const p of ["bausteine", "kategorien", "sla", "team", "artikel"]) await shot(`/admin/${p}`, `team-${p}`);
+      for (const p of ["bausteine", "kategorien", "sla", "team", "aussehen", "artikel"]) await shot(`/admin/${p}`, `team-${p}`);
       await ctx.close();
     }
   };

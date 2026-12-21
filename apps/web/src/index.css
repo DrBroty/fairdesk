@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./fonts.css";
 @import "./colors.css";
+@import "./themes.css";
 
 @theme inline {
   --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
@@ -47,12 +48,13 @@ html, body, #root { height: 100%; }
   .btn-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--secondary) 75%, var(--control-border)); }
   .btn-outline { background: var(--background); border: 1px solid var(--control-border); color: var(--foreground); }
   .btn-outline:hover:not(:disabled) { background: var(--secondary); }
-  /* main button on a green field, light lilac in dark mode too */
-  .btn-user { --tactile-bg: var(--user-button) !important; background: var(--user-button); color: #17131f; }
+  /* the one main button, same color on white and on the support field. The thin line keeps it visible on white. */
+  .btn-action { background: var(--action); color: var(--action-foreground); }
+  .btn-tactile.btn-action { --tactile-bg: var(--action); --tactile-line: color-mix(in oklab, var(--action) 72%, black); }
   .btn-danger { background: var(--background); border: 1px solid var(--red); color: var(--red); }
   .btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 12%, var(--background)); }
   /* Shape of a side (DESIGN.md): big round corners, the bottom corner on the own side stays square,
-     like a speech bubble. Lilac sits left, green sits right, everywhere. */
+     like a speech bubble. The person sits left, support sits right, everywhere. */
   .side-user { border-radius: 1.5rem 1.5rem 1.5rem 0.25rem; background: var(--user); color: var(--user-foreground); }
   .side-support { border-radius: 1.5rem 1.5rem 0.25rem 1.5rem; background: var(--desk); color: var(--desk-foreground); }
   .side-support :focus-visible { outline-color: var(--desk-foreground); }
@@ -138,13 +140,13 @@ body {
   .btn-tactile {
     --tactile-bg: var(--support);
     --tactile-edge: color-mix(in oklab, var(--tactile-bg) 68%, black);
-    box-shadow: 0 2px 0 0 var(--tactile-edge);
+    box-shadow: 0 2px 0 0 var(--tactile-edge), inset 0 0 0 1px var(--tactile-line, transparent);
     transition: transform 90ms ease-out, box-shadow 90ms ease-out, background-color 150ms, opacity 150ms;
   }
   .btn-tactile.bg-red { --tactile-bg: var(--red); }
   .btn-tactile:active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(2px);
-    box-shadow: 0 0 0 0 var(--tactile-edge);
+    box-shadow: 0 0 0 0 var(--tactile-edge), inset 0 0 0 1px var(--tactile-line, transparent);
   }
 
   /* Press and hold: fills from the left, runs back on release */

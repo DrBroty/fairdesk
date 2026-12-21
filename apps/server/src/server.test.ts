@@ -833,6 +833,13 @@ describe("Team und Rollen", () => {
     expect((await call("/api/admin/team/entfernen", { cookie, json: { email: "niemand@example.test" } })).status).toBe(400);
   });
 
+  test("Farb-Thema: nur Admins, nur bekannte Themen", async () => {
+    const { cookie } = await login();
+    expect((await call("/api/admin/aussehen", { json: { theme: "berry" } })).status).toBe(401);
+    expect((await call("/api/admin/aussehen", { cookie, json: { theme: "neon" } })).status).toBe(400);
+    expect(await (await call("/api/admin/aussehen", { cookie, json: { theme: "lilac" } })).json()).toEqual({ theme: "lilac" });
+  });
+
   test("Agent: antworten ja, Einstellungen, Team und Löschen nein", async () => {
     const { cookie } = await login();
     expect(await loginAs("agent@example.test")).toBeNull();
@@ -853,6 +860,7 @@ describe("Team und Rollen", () => {
     expect((await call(`/api/admin/anfragen/${id}`, { cookie: c, method: "PATCH", json: { priority: "high" } })).status).toBe(200);
     expect((await call("/api/admin/sla", { cookie: c, json: { enabled: false } })).status).toBe(403);
     for (const [path, init] of [
+      ["/api/admin/aussehen", { json: { theme: "berry" } }],
       ["/api/admin/team", {}],
       ["/api/admin/team", { json: { email: "agent@example.test", role: "admin" } }],
       ["/api/admin/team/entfernen", { json: { email: "agent@example.test" } }],

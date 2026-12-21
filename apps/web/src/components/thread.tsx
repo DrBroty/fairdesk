@@ -51,7 +51,7 @@ const SYSTEM_EN: Record<string, string> = {
 };
 const systemText = (s: string) => t(s, SYSTEM_EN[s] ?? s);
 
-/** History of a request. The person is always on the left (lilac), support always on the right (green), for both sides. */
+/** History of a request. The person is always on the left, support always on the right, for both sides. */
 export function Thread({ messages, team, personName }: { messages: Msg[]; team?: boolean; personName: string }) {
   return (
     <ol className="space-y-5">
@@ -177,7 +177,7 @@ export function ReplyBox({
             type="button"
             onClick={() => void sendWith(onSend)}
             disabled={!text.trim() || busy}
-            className={cn("btn-tactile flex h-11 items-center rounded-md bg-support px-5 font-bold text-support-foreground disabled:opacity-50", sent && "disabled:opacity-100")}
+            className={cn("btn-tactile btn-action flex h-11 items-center rounded-md px-5 font-bold disabled:opacity-50", sent && "disabled:opacity-100")}
           >
             <DynamicLabel state={busy ? "busy" : sent ? "sent" : "idle"}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : sent ? <Check className="size-4" /> : tone === "note" ? <Lock className="size-4" /> : <Send className="size-4" />}

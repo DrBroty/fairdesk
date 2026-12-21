@@ -3,7 +3,7 @@ import { t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
 
 // "Whose turn is it?" is the core idea of Fairdesk: both sides always see who has to act next.
-// Left (lilac) = the person asking, right (green) = support. Same order in the logo, the messages and here.
+// Left = the person asking, right = support. Same order in the logo, the messages and here.
 
 export type Status = "open" | "answered" | "closed";
 

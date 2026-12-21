@@ -107,7 +107,7 @@ export function ConfirmHost() {
               {offen.confirmLabel}
             </HoldButton>
           ) : (
-            <button ref={ok} type="button" onClick={() => fertig(true)} className="btn-tactile rounded-md bg-support px-4 py-2.5 font-semibold text-support-foreground">
+            <button ref={ok} type="button" onClick={() => fertig(true)} className="btn-tactile btn-action rounded-md px-4 py-2.5 font-semibold">
               {offen.confirmLabel}
             </button>
           )}

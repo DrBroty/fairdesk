@@ -33,6 +33,7 @@ Der Code ist öffentlich gedacht: **nie** echte Domains, Server-IPs, Namen, Adre
 - **Rollen** (`team.ts`, Tabelle `support.team`, `/admin/team`): `admin`, `agent`, `viewer`. `SUPPORT_ADMINS` = immer Admin. Rechte nur in `allowed()`: neue Postfach-Route ist beim Schreiben automatisch nur für Admins, Lesen für alle im Team. Web: `user.team` (Postfach), `user.admin`, `user.role`.
 - **SLA** (`sla.ts`, Rechnen in `worktime.ts`, `/admin/sla`, Tabelle `support.settings` Schlüssel `sla`): Priorität je Anfrage, Fristen für erste Antwort und Lösung. Fristen werden nie gespeichert, immer gerechnet. Uhr läuft nur bei „offen“: Status nur über `writeStatus` (`tickets.ts`) schreiben, sonst stimmen die Pausen nicht. Kunden sehen Priorität und Fristen nicht.
 - **Wer ist dran?** (`components/turn.tsx`): Status `open` = „Wir sind dran“, `answered` = „Du bist dran“, `closed` = „Erledigt“. Auf beiden Seiten dieselben Worte. Der Kunde kann selbst erledigen (`/api/anfrage/erledigt`, `/api/meine/erledigt`) und Anhänge an Antworten hängen (max. 15 je Anfrage). `/api/anfrage/stand` liefert den Status zu den auf dem Gerät gemerkten Links.
+- **Farb-Themen** (`themes.ts`, `/admin/aussehen`, Tabelle `support.settings` Schlüssel `theme`): 4 Themen, gelten für alle. Farben in `apps/web/src/themes.css`, der Server setzt `data-theme` ins HTML und nimmt die Support-Farbe für Mails, Discord und Manifest. Icons in `public/themes/<id>/`, eine gleichnamige Datei direkt in `public/` geht vor.
 - **Oberfläche:** `components/shell.tsx` = öffentliche Seiten, `components/desk.tsx` = Team-Bereich. Entwürfe liegen nur im Tab (`utils/drafts.ts`, sessionStorage).
 - **Verschlüsselung** (`datacrypt.ts`, [docs/ENCRYPTION.md](docs/ENCRYPTION.md)): Zugriff nur über `toTicket`/`messagesOf`/`files.ts`, nie rohe Spalten lesen. Neue sensible Spalte = verschlüsseln + `enc_v` + Test. Adress-Suche nur über `email_idx`.
 - **Daten:** Postgres, Schema `support`, Tabellen in `apps/server/src/db.ts`, **nur hinzufügen**.
@@ -49,7 +50,7 @@ bun install
 bun test             # Tests (brauchen Postgres)
 bun run typecheck    # muss 0 Fehler haben
 bun run build        # baut apps/web/dist
-node e2e/bilder.cjs  # Bilder nach e2e/bilder/ (frischen Server vorher auf Port 3390 starten, LANG_UI=en = Englisch)
+node e2e/bilder.cjs  # Bilder nach e2e/bilder/ (frischen Server vorher auf Port 3390 starten, LANG_UI=en = Englisch, THEME=berry = anderes Thema)
 node e2e/klicks.cjs  # klickt eine Anfrage von beiden Seiten durch (gleicher Server, frische Datenbank)
 ```
 

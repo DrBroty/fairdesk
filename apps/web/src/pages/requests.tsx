@@ -61,7 +61,7 @@ export default function Requests() {
         <div className="side-user mt-8 p-8 sm:p-12">
           <p className="text-3xl font-extrabold tracking-tight">{signedIn ? t("Zu deiner Adresse gibt es keine Anfrage", "No request for your address") : t("Von diesem Gerät kam noch keine Anfrage", "No request from this device yet")}</p>
           <p className="mt-2 text-lg text-user-muted">{t("Geht etwas nicht? Schreib uns, wir antworten per Mail.", "Something not working? Write to us, we answer by email.")}</p>
-          <Link to="/melden" className="btn-tactile mt-7 inline-flex h-13 items-center gap-2.5 rounded-md bg-support px-6 text-lg font-bold text-support-foreground">
+          <Link to="/melden" className="btn-tactile btn-action mt-7 inline-flex h-13 items-center gap-2.5 rounded-md px-6 text-lg font-bold">
             <MessageSquarePlus className="size-5" /> {t("Problem melden", "Report a problem")}
           </Link>
         </div>

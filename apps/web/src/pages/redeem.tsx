@@ -106,7 +106,7 @@ export default function Redeem() {
       </Shell>
     );
 
-  const btn = "btn-tactile flex h-13 w-full items-center justify-center rounded-md bg-support px-5 text-lg font-bold text-support-foreground disabled:opacity-60";
+  const btn = "btn-tactile btn-action flex h-13 w-full items-center justify-center rounded-md px-5 text-lg font-bold disabled:opacity-60";
   return (
     <Shell className="max-w-[78rem]">
       <div className="grid items-stretch gap-2 lg:grid-cols-2">

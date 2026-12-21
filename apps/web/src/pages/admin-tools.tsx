@@ -70,7 +70,7 @@ function SnippetForm({ start, onDone, onCancel }: { start?: Snippet; onDone: () 
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !title.trim() || !body.trim()} className="flex items-center gap-2 btn-tactile rounded-md bg-support px-5 h-11 font-bold text-support-foreground disabled:opacity-50">
+        <button type="submit" disabled={busy || !title.trim() || !body.trim()} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold disabled:opacity-50">
           {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
         </button>
         <button type="button" onClick={onCancel} className="btn-outline h-11 rounded-md px-4 font-semibold">{t("Abbrechen", "Cancel")}</button>
@@ -109,7 +109,7 @@ export function AdminSnippets() {
         {editing === "new" ? (
           <SnippetForm onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
         ) : (
-          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile rounded-md bg-support px-5 h-11 font-bold text-support-foreground">
+          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold">
             <Plus className="size-4" /> {t("Neuer Baustein", "New canned reply")}
           </button>
         )}
@@ -241,7 +241,7 @@ function CategoryForm({ start, onDone, onCancel }: { start?: AdminCategory; onDo
       </div>
       <p className="text-sm text-muted-foreground">{t("Leer bei Englisch = deutscher Name auch auf Englisch.", "English empty = German name is used in English too.")}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !de.trim()} className="flex items-center gap-2 btn-tactile rounded-md bg-support px-5 h-11 font-bold text-support-foreground disabled:opacity-50">
+        <button type="submit" disabled={busy || !de.trim()} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold disabled:opacity-50">
           {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
         </button>
         <button type="button" onClick={onCancel} className="btn-outline h-11 rounded-md px-4 font-semibold">{t("Abbrechen", "Cancel")}</button>
@@ -294,7 +294,7 @@ export function AdminCategories() {
         {editing === "new" ? (
           <CategoryForm onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
         ) : (
-          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile rounded-md bg-support px-5 h-11 font-bold text-support-foreground">
+          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold">
             <Plus className="size-4" /> {t("Neue Kategorie", "New category")}
           </button>
         )}
@@ -454,7 +454,7 @@ export function AdminTeam() {
             <label htmlFor="tm-role" className="mb-1.5 block font-semibold">{t("Rolle", "Role")}</label>
             <select id="tm-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className={select}>{roleOptions()}</select>
           </div>
-          <button type="submit" disabled={busy} className="flex h-11 items-center gap-2 btn-tactile rounded-md bg-support px-4 font-semibold text-support-foreground disabled:opacity-50">
+          <button type="submit" disabled={busy} className="flex h-11 items-center gap-2 btn-tactile btn-action rounded-md px-4 font-semibold disabled:opacity-50">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {t("Hinzufügen", "Add")}
           </button>
         </div>
