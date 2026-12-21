@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Shell, Spinner } from "@/components/shell";
-import { categoryLabel, StatusBadge, type Status } from "@/components/status-badge";
+import { StatusBadge, type Status } from "@/components/status-badge";
+import { categoryLabel, useCategories } from "@/utils/categories";
 import { ReplyBox, Thread, type Msg } from "@/components/thread";
 import { api, ApiError } from "@/utils/api";
 import { longDate } from "@/utils/date";
@@ -18,6 +19,7 @@ interface Data {
 /** Eine Anfrage über den persönlichen Link aus der Mail: /anfrage#token (Token nur im #, landet nicht im Server-Log) */
 export default function Request() {
   const { hash, search } = useLocation();
+  const categories = useCategories();
   // /anfragen/:id = angemeldeter Kunde, /anfrage#token = persönlicher Link
   const { id } = useParams();
   const token = decodeURIComponent(hash.slice(1));
@@ -92,7 +94,7 @@ export default function Request() {
             <StatusBadge status={data.ticket.status} className="mt-1.5" />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            #{data.ticket.number} · {categoryLabel(data.ticket.category)} · {longDate(data.ticket.createdAt)}
+            #{data.ticket.number} · {categoryLabel(categories, data.ticket.category)} · {longDate(data.ticket.createdAt)}
           </p>
 
           <div className="mt-6">

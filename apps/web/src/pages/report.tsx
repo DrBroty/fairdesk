@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Shell } from "@/components/shell";
-import { CATEGORIES } from "@/components/status-badge";
+import { useCategories } from "@/utils/categories";
 import { api } from "@/utils/api";
 import { LANG, t } from "@/utils/i18n";
 import { saveLocalTicket } from "@/utils/local-tickets";
@@ -45,10 +45,10 @@ export default function Report() {
   const presetSubject = (location.state as { subject?: string } | null)?.subject ?? "";
   const params = new URLSearchParams(location.search);
 
-  const [category, setCategory] = useState<string>(() => {
-    const c = params.get("thema");
-    return CATEGORIES.some((x) => x.id === c) ? c! : "";
-  });
+  const categories = useCategories().filter((c) => c.active);
+  // ?thema=<kennung> wählt vor (zählt nur, wenn es die Kategorie gibt)
+  const [category, setCategory] = useState<string>(() => params.get("thema") ?? "");
+  const chosen = categories.some((c) => c.id === category) ? category : "";
   const [subject, setSubject] = useState(presetSubject);
   const [body, setBody] = useState("");
   const [name, setName] = useState("");
@@ -96,13 +96,13 @@ export default function Report() {
     e.preventDefault();
     if (busy) return;
     setError(null);
-    if (!category) return setError(t("Bitte ein Thema wählen.", "Please pick a topic."));
+    if (!chosen) return setError(t("Bitte ein Thema wählen.", "Please pick a topic."));
     setBusy(true);
     try {
       const meta = fromParams(location.search);
       const attached = await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) })));
       const r = await api<{ id: string | null; number: number | null; access?: string | null; mailed?: boolean }>("/api/anfragen", {
-        json: { subject, body, category, lang: LANG, meta, files: attached, name, email, website, form },
+        json: { subject, body, category: chosen, lang: LANG, meta, files: attached, name, email, website, form },
       });
       if (r.access && r.number) {
         saveLocalTicket({ token: r.access, number: r.number, subject, at: new Date().toISOString() });
@@ -131,18 +131,18 @@ export default function Report() {
         <fieldset>
           <legend className={label}>{t("Worum geht es?", "What is it about?")}</legend>
           <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setCategory(c.id)}
-                aria-pressed={category === c.id}
+                aria-pressed={chosen === c.id}
                 className={cn(
                   "rounded-md border px-3.5 py-2 text-[15px] font-medium transition",
-                  category === c.id ? "border-blue bg-blue text-blue-foreground" : "border-border bg-background hover:bg-secondary",
+                  chosen === c.id ? "border-blue bg-blue text-blue-foreground" : "border-border bg-background hover:bg-secondary",
                 )}
               >
-                {c.label()}
+                {c[LANG] || c.de}
               </button>
             ))}
           </div>

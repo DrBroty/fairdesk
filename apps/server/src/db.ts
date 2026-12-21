@@ -113,6 +113,28 @@ export async function migrate() {
       value text NOT NULL
     );
 
+    -- Anfrage-Kategorien (categories.ts), im Postfach einstellbar. Standard-Liste nur beim allerersten Start.
+    CREATE TABLE IF NOT EXISTS support.categories (
+      id text PRIMARY KEY,
+      label_de text NOT NULL,
+      label_en text NOT NULL,
+      position int NOT NULL DEFAULT 0,
+      active boolean NOT NULL DEFAULT true,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    INSERT INTO support.categories (id, label_de, label_en, position)
+      SELECT * FROM (VALUES
+        ('anmeldung', 'Anmelden & Konto', 'Sign-in & account', 1),
+        ('fehler', 'Etwas geht nicht', 'Something doesn''t work', 2),
+        ('frage', 'Frage zur Nutzung', 'How do I …?', 3),
+        ('abrechnung', 'Bezahlung & Rechnung', 'Billing & payment', 4),
+        ('idee', 'Idee oder Wunsch', 'Idea or wish', 5),
+        ('anderes', 'Etwas anderes', 'Something else', 6)
+      ) AS d(id, label_de, label_en, position)
+      WHERE NOT EXISTS (SELECT 1 FROM support.categories);
+    -- "anderes" muss es immer geben (Rückfall)
+    INSERT INTO support.categories (id, label_de, label_en, position) VALUES ('anderes', 'Etwas anderes', 'Something else', 999) ON CONFLICT (id) DO NOTHING;
+
     -- Anmelde-Links für Support-Mitarbeiter (auth.ts): einmal nutzbar, 15 Minuten
     CREATE TABLE IF NOT EXISTS support.login_links (
       token_hash text PRIMARY KEY,

@@ -2,10 +2,11 @@
 // Ablauf: Knopf „Ticket öffnen“ im Kanal DISCORD_TICKET_CHANNEL → Formular → privater Thread (nur Person + Team).
 // Nachrichten im Thread landen in der Anfrage (source = discord), Antworten aus dem Postfach gehen in den Thread.
 // Schließen/Wieder öffnen geht in beide Richtungen. Alles über das Gateway (keine öffentliche Interactions-URL nötig).
+import { activeCategories, MAX_ACTIVE, pickCategory } from "../categories";
 import { config } from "../config";
 import { sql } from "../db";
 import {
-  addMessage, CATEGORIES, type Category, cleanBody, createTicket, getTicket, MAX_NAME, MAX_SUBJECT, notifyAdmins, oneLine, type Ticket,
+  addMessage, cleanBody, createTicket, getTicket, MAX_NAME, MAX_SUBJECT, notifyAdmins, oneLine, type Ticket,
 } from "../tickets";
 import { Gateway, INTENTS, type Ereignis } from "./gateway";
 import { makeRest, type Rest } from "./rest";
@@ -61,15 +62,6 @@ const TEXT = {
     request: "Request",
   },
 } as const;
-
-const CATEGORY_LABELS: Record<Category, [string, string]> = {
-  anmeldung: ["Anmelden & Konto", "Sign-in & account"],
-  fehler: ["Etwas geht nicht", "Something doesn't work"],
-  frage: ["Frage zur Nutzung", "How do I …?"],
-  abrechnung: ["Bezahlung & Rechnung", "Billing & payment"],
-  idee: ["Idee oder Wunsch", "Idea or wish"],
-  anderes: ["Etwas anderes", "Something else"],
-};
 
 type User = { id: string; bot?: boolean; username?: string; global_name?: string | null };
 type Interaction = {
@@ -185,12 +177,13 @@ export class DiscordBot {
     if (i.type === 3 && id === OPEN) {
       const open = await this.openThreadOf(user.id);
       if (open) return this.reply(i, 4, { content: this.t.already(open), flags: 64, allowed_mentions: { parse: [] } });
-      const de = this.o.lang === "de" ? 0 : 1;
+      const lang = this.o.lang === "de" ? "de" : "en";
+      const options = (await activeCategories()).slice(0, MAX_ACTIVE).map((c) => ({ label: c[lang].slice(0, 100), value: c.id }));
       return this.reply(i, 9, {
         custom_id: FORM,
         title: this.t.formTitle,
         components: [
-          { type: 18, label: this.t.topic, component: { type: 3, custom_id: "category", options: CATEGORIES.map((c) => ({ label: CATEGORY_LABELS[c][de], value: c })) } },
+          { type: 18, label: this.t.topic, component: { type: 3, custom_id: "category", options } },
           { type: 18, label: this.t.subject, component: { type: 4, custom_id: "subject", style: 1, min_length: 3, max_length: 100, required: true } },
           { type: 18, label: this.t.text, component: { type: 4, custom_id: "text", style: 2, min_length: 5, max_length: 4000, required: true } },
         ],
@@ -212,7 +205,7 @@ export class DiscordBot {
     const v = formValues(i.data?.components);
     const subject = oneLine(v.subject ?? "", MAX_SUBJECT - 10) || "Ticket";
     const text = cleanBody(v.text ?? "");
-    const category: Category = (CATEGORIES as readonly string[]).includes(v.category ?? "") ? (v.category as Category) : "anderes";
+    const category = await pickCategory(v.category);
     const name = displayName(user, i.member?.nick);
     try {
       const existing = await this.openThreadOf(user.id);

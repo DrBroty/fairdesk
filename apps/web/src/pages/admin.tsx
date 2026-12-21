@@ -1,9 +1,10 @@
-import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, ThumbsUp, Trash2, UserRound } from "lucide-react";
+import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, Tags, ThumbsUp, Trash2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Header, Spinner } from "@/components/shell";
-import { categoryLabel, CATEGORIES, StatusBadge, type Status } from "@/components/status-badge";
+import { StatusBadge, type Status } from "@/components/status-badge";
+import { useCategories } from "@/utils/categories";
 import { ask } from "@/components/confirm";
 import { ReplyBox, Thread, type Msg } from "@/components/thread";
 import { api } from "@/utils/api";
@@ -122,12 +123,15 @@ function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => vo
   );
 }
 
-/** Kleine Leiste über der Liste: Textbausteine, Artikel-Feedback */
+/** Kleine Leiste über der Liste: Textbausteine, Kategorien, Artikel-Feedback */
 export function AdminTools() {
   return (
     <div className="flex flex-wrap gap-2">
       <Link to="/admin/bausteine" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
         <MessageSquareText className="size-4" /> Textbausteine
+      </Link>
+      <Link to="/admin/kategorien" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
+        <Tags className="size-4" /> Kategorien
       </Link>
       <Link to="/admin/artikel" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
         <ThumbsUp className="size-4" /> Artikel-Feedback
@@ -228,6 +232,7 @@ function List({ activeId, filter, setFilter, q, setQ, reloadKey }: { activeId?: 
 
 function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
   const navigate = useNavigate();
+  const categories = useCategories();
   const [data, setData] = useState<Detail | null>(null);
   const [note, setNote] = useState(false);
 
@@ -327,7 +332,7 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
           <label className="flex items-center gap-2">
             <span className="w-16 shrink-0 text-sm text-muted-foreground">Thema</span>
             <select value={tk.category} onChange={(e) => void patch({ category: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
-              {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label()}</option>)}
+              {categories.filter((c) => c.active || c.id === tk.category).map((c) => <option key={c.id} value={c.id}>{c.de}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2">
