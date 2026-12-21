@@ -3,7 +3,7 @@ import twPlugin from "bun-plugin-tailwind";
 import { cp, rm } from "node:fs/promises";
 import path from "node:path";
 
-// build number: commit (Docker: GIT_SHA, local: git), 7 characters
+// Build-Nummer: Commit (Docker: GIT_SHA, lokal: git), 7 Zeichen
 function commit() {
   const env = process.env.GIT_SHA;
   if (env && env !== "unknown") return env;
@@ -24,10 +24,10 @@ const result = await build({
   plugins: [twPlugin],
   minify: true,
   target: "browser",
-  // no source maps: the source code is linked in the footer
+  // keine Source Maps: Repo bleibt privat
   sourcemap: "none",
   splitting: true,
-  // absolute paths, otherwise /artikel/<name> loads the files from /artikel/…
+  // absolute Pfade, sonst lädt /artikel/<name> die Dateien unter /artikel/…
   publicPath: "/",
   define: { "process.env.NODE_ENV": JSON.stringify("production"), "process.env.BUILD_ID": JSON.stringify(BUILD_ID) },
 });
@@ -39,7 +39,7 @@ if (!result.success) {
 
 await cp(path.join(import.meta.dir, "public"), outdir, { recursive: true });
 
-// manifest + icons go into the head (they point to public/, the bundler must not resolve them)
+// Manifest + Icons in den Kopf (zeigen auf public/, nicht vom Bundler auflösen lassen)
 const PUBLIC_HEAD = [
   '<link rel="manifest" href="/manifest.webmanifest" />',
   '<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml" />',

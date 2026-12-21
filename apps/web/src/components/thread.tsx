@@ -23,7 +23,7 @@ export interface MsgFile {
   size: number;
 }
 
-/** attachments below a message: images as previews, PDF as a button */
+/** Anhänge unter einer Nachricht: Bilder als Vorschau, PDF als Knopf */
 function Files({ files, mine }: { files: MsgFile[]; mine: boolean }) {
   return (
     <div className={cn("mt-2 flex flex-wrap items-start gap-2", mine && "justify-end")}>
@@ -42,7 +42,7 @@ function Files({ files, mine }: { files: MsgFile[]; mine: boolean }) {
   );
 }
 
-/** Message history of a request. Customer: own messages on the right. Support (admin): customer left, support right. */
+/** Verlauf einer Anfrage. Kunde: eigene Nachrichten rechts. Support (admin): Kunde links, Support rechts. */
 export function Thread({ messages, admin, customerName }: { messages: Msg[]; admin?: boolean; customerName: string }) {
   return (
     <ol className="space-y-4">
@@ -104,19 +104,19 @@ export function Thread({ messages, admin, customerName }: { messages: Msg[]; adm
   );
 }
 
-/** answer box below the history */
+/** Antwort-Feld unter dem Verlauf */
 export function ReplyBox({
   onSend, placeholder, children, sendLabel,
 }: {
   onSend: (text: string) => Promise<boolean>;
   placeholder: string;
   sendLabel?: string;
-  /** more buttons/switches next to "Send" */
+  /** weitere Knöpfe/Schalter neben „Senden“ */
   children?: (text: string, clear: () => void, busy: boolean, setBusy: (b: boolean) => void, insert: (s: string) => void) => React.ReactNode;
 }) {
   const [text, setText] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
-  /** insert text at the cursor (canned replies) */
+  /** Text an der Schreibmarke einfügen (Textbausteine) */
   function insert(snippet: string) {
     const el = area.current;
     const start = el?.selectionStart ?? text.length;

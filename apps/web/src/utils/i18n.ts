@@ -1,5 +1,5 @@
-// Language of the page: German, English for everyone whose browser is not German.
-// Switch at the bottom of the page (the browser remembers it). Texts are right in the code: t("Deutsch", "English").
+// Sprache der Seite: Deutsch, Englisch für alle, deren Browser nicht Deutsch ist.
+// Umschalten unten auf der Seite (merkt sich der Browser). Texte stehen direkt im Code: t("Deutsch", "English").
 const KEY = "support-lang";
 
 function detect(): "de" | "en" {
@@ -7,7 +7,7 @@ function detect(): "de" | "en" {
     const saved = localStorage.getItem(KEY);
     if (saved === "de" || saved === "en") return saved;
   } catch {
-    /* private window */
+    /* privat */
   }
   return (navigator.languages?.[0] ?? navigator.language ?? "de").toLowerCase().startsWith("de") ? "de" : "en";
 }
@@ -21,7 +21,7 @@ export function setLang(lang: "de" | "en") {
   try {
     localStorage.setItem(KEY, lang);
   } catch {
-    /* private window */
+    /* privat */
   }
   window.location.reload();
 }

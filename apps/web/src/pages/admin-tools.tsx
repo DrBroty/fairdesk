@@ -11,11 +11,11 @@ import { shortDate } from "@/utils/date";
 import { LANG, t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
 
-// Canned replies, categories, team and article feedback in the inbox. German + English (t()).
+// Textbausteine, Kategorien und Artikel-Feedback im Support-Postfach. Deutsch + Englisch (t()).
 
 const field = "w-full rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-[16px] outline-none transition focus:border-blue focus:bg-background";
 
-/** Frame for inbox pages: check the role (adminOnly = settings), header, back to the inbox */
+/** Rahmen für Postfach-Seiten: Rolle prüfen (adminOnly = Einstellungen), Kopfzeile, Zurück zum Postfach */
 export function AdminPage({ title, adminOnly, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
   const { state } = useAuth();
   useEffect(() => {
@@ -102,7 +102,7 @@ export function AdminSnippets() {
 
   async function remove(sn: Snippet) {
     if (!(await ask({ title: t(`Textbaustein „${sn.title}“ löschen?`, `Delete canned reply “${sn.title}”?`), text: t("Das geht nicht rückgängig.", "This cannot be undone."), confirmLabel: t("Löschen", "Delete"), cancelLabel: t("Abbrechen", "Cancel"), danger: true }))) return;
-    // optimistic: disappears at once, on error the list reloads
+    // optimistisch: verschwindet sofort, bei Fehler lädt die Liste neu
     setList((l) => l?.filter((x) => x.id !== sn.id) ?? l);
     try {
       await api(`/api/admin/bausteine/${sn.id}`, { method: "DELETE" });
@@ -409,7 +409,7 @@ export function AdminTeam() {
     }
   }
 
-  /** demote or remove yourself: ask first, this page is gone afterwards */
+  /** sich selbst herabstufen oder entfernen: erst fragen, danach ist diese Seite weg */
   const askSelf = (title: string, confirmLabel: string) =>
     ask({ title, text: t("Danach kannst du diese Seite nicht mehr öffnen.", "After that you can no longer open this page."), confirmLabel, cancelLabel: t("Abbrechen", "Cancel"), danger: true });
 

@@ -2,13 +2,13 @@ import { type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutE
 import { toast } from "sonner";
 import { cn } from "../utils/tw";
 
-// Button effects.
-// Ideas from dqnamo.com/lab, own code.
+// Knopf-Effekte (DESIGN.md → Abschnitt 4 „Knopf-Effekte“). Gleicher Baustein in Docs, Support, Admin, Familie.
+// Ideen von dqnamo.com/lab (keine Lizenz), eigener Code.
 
 /**
- * Button for final actions: only fires after being held for `duration` ms.
- * While held it fills from the left. Releasing early runs the fill back and nothing happens.
- * Works with mouse, touch and keyboard (hold Enter or Space). Just tapping shows a hint.
+ * Knopf für Endgültiges: löst erst aus, wenn man ihn `duration` ms gedrückt hält.
+ * Beim Halten füllt er sich von links. Loslassen vorher läuft die Füllung zurück, nichts passiert.
+ * Geht mit Maus, Finger und Tastatur (Enter oder Leertaste halten). Nur Tippen zeigt einen Hinweis.
  */
 export function HoldButton({
   onConfirm,
@@ -21,7 +21,7 @@ export function HoldButton({
 }: Omit<ComponentProps<"button">, "onClick"> & {
   onConfirm: () => void;
   duration?: number;
-  /** appears when the button is only tapped */
+  /** erscheint, wenn man nur tippt */
   hint?: string;
 }) {
   const [progress, setProgress] = useState(0);
@@ -98,8 +98,8 @@ export function HoldButton({
 }
 
 /**
- * Content of a button that changes its state ("Copy link" → "Copied").
- * The width glides along, the new text comes in softly from below. Change `state` = new text.
+ * Inhalt eines Knopfs, der seinen Zustand wechselt („Link kopieren“ → „Kopiert“).
+ * Die Breite gleitet mit, der neue Text kommt weich von unten. `state` ändern = neuer Text.
  */
 export function DynamicLabel({ state, children, className }: { state: string; children: ReactNode; className?: string }) {
   const inner = useRef<HTMLSpanElement>(null);
@@ -130,7 +130,7 @@ export function DynamicLabel({ state, children, className }: { state: string; ch
   );
 }
 
-/** State for a button that briefly shows "done" (e.g. "Sent") and then returns. */
+/** Zustand für einen Knopf, der kurz „fertig“ zeigt (z. B. „Gesendet“) und dann zurückspringt. */
 export function useDone(ms = 1800) {
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -1,6 +1,6 @@
 import { LANG, t } from "./i18n";
 
-// Priorities and deadlines in the inbox. The server does the maths (sla.ts), this file only has the texts.
+// Prioritäten und Fristen im Postfach. Gerechnet wird auf dem Server (sla.ts), hier nur die Texte.
 
 export type Priority = "low" | "normal" | "high" | "urgent";
 export const PRIORITIES: { id: Priority; name: () => string }[] = [
@@ -22,7 +22,7 @@ export interface NextDue extends SlaPart {
   kind: "first" | "resolve";
 }
 
-/** "14:00" (today), "tomorrow 11:00", "Mon, 28 Dec, 11:00" */
+/** „14:00“ (heute), „morgen 11:00“, „Mo., 28. Dez., 11:00“ */
 export function when(value: string, now = new Date()) {
   const d = new Date(value);
   const locale = LANG === "en" ? "en-GB" : "de-DE";

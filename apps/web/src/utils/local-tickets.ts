@@ -1,4 +1,4 @@
-// Requests without an account: the personal link (token) stays on this device so "My requests" can show them.
+// Anfragen ohne Konto: der persönliche Link (Token) bleibt auf diesem Gerät, damit „Meine Anfragen“ sie zeigt.
 const KEY = "support-anfragen";
 
 export interface LocalTicket {
@@ -22,7 +22,7 @@ export function saveLocalTicket(t: LocalTicket) {
     const list = localTickets().filter((x) => x.token !== t.token);
     localStorage.setItem(KEY, JSON.stringify([t, ...list].slice(0, 50)));
   } catch {
-    /* private window: then only through the link in the mail */
+    /* privat: dann nur über den Link aus der Mail */
   }
 }
 
@@ -30,6 +30,6 @@ export function forgetLocalTicket(token: string) {
   try {
     localStorage.setItem(KEY, JSON.stringify(localTickets().filter((x) => x.token !== token)));
   } catch {
-    /* does not matter */
+    /* egal */
   }
 }

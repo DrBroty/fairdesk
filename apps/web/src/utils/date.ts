@@ -2,7 +2,7 @@ import { LANG } from "./i18n";
 
 const locale = () => (LANG === "en" ? "en-GB" : "de-DE");
 
-/** short: "just now", "5 min ago", "14:03" (today), "yesterday", "12 Nov", "12/11/2025" */
+/** kurz: „gerade eben“, „vor 5 Min.“, „14:03“ (heute), „gestern“, „12.11.“, „12.11.2025“ */
 export function shortDate(value: string | Date, now = new Date()) {
   const d = new Date(value);
   const diff = (now.getTime() - d.getTime()) / 1000;
@@ -18,7 +18,7 @@ export function shortDate(value: string | Date, now = new Date()) {
   return d.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-/** long: "30 Nov 2026, 14:03" */
+/** lang: „30. Nov. 2026, 14:03“ */
 export function longDate(value: string | Date) {
   return new Date(value).toLocaleString(locale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }

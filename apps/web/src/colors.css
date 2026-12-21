@@ -1,5 +1,5 @@
-/* Fairdesk colours: teal as the accent.
-   Only use these variables, never fixed hex values in components (DESIGN.md). */
+/* Farben von Fairdesk: Petrol als Akzent.
+   Nur diese Variablen verwenden, nie feste Hex-Werte in Komponenten (DESIGN.md). */
 @layer base {
     :root {
         --background: #f5f7f6;
@@ -36,7 +36,7 @@
         --red: #c62828;
         --red-foreground: #ffffff;
 
-        /* border of secondary/outline buttons: every button needs a fill or a border (DESIGN.md) */
+        /* Rand von Zweit-/Rand-Knöpfen: jeder Knopf braucht Fläche oder Rand (DESIGN.md → Knöpfe) */
         --control-border: #c3d0cd;
 
         --blue: #0f766e;

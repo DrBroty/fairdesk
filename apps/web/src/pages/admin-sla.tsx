@@ -9,7 +9,7 @@ import { LANG, t } from "@/utils/i18n";
 import { PRIORITIES, type Priority } from "@/utils/sla";
 import { cn } from "@/utils/tw";
 
-// Deadlines per priority and working hours (admins only). Server: sla.ts
+// Fristen je Priorität und Arbeitszeiten (nur Admins). Server: sla.ts
 
 interface Hours {
   days: number[];
@@ -19,7 +19,7 @@ interface Hours {
 }
 interface Settings {
   enabled: boolean;
-  /** minutes, null = no deadline */
+  /** Minuten, null = keine Frist */
   targets: Record<Priority, { first: number | null; resolve: number | null }>;
   hours: Hours | null;
 }
@@ -27,13 +27,13 @@ type Part = "first" | "resolve";
 
 const input = "h-11 rounded-md border border-control-border bg-background px-3 text-[16px] tabular-nums outline-none focus:border-blue";
 
-/** minutes ↔ hours as text ("1,5" in German, "1.5" in English) */
+/** Minuten ↔ Stunden als Text („1,5“ bzw. „1.5“) */
 const toText = (min: number | null) => (min === null ? "" : String(Math.round((min / 60) * 100) / 100).replace(".", LANG === "en" ? "." : ","));
 const toMinutes = (s: string) => (s.trim() ? Math.round(Number(s.trim().replace(",", ".")) * 60) : null);
 
 const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const zones = (current: string) => [...new Set([current, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])])].sort();
-/** 1 = Monday … 7 = Sunday */
+/** 1 = Montag … 7 = Sonntag */
 const dayName = (d: number, style: "short" | "long") => new Date(Date.UTC(2024, 0, d)).toLocaleDateString(LANG === "en" ? "en-GB" : "de-DE", { weekday: style, timeZone: "UTC" }).replace(".", "");
 
 export function AdminSla() {
@@ -60,7 +60,7 @@ export function AdminSla() {
     e.preventDefault();
     if (busy || !texts) return;
     const targets = Object.fromEntries(PRIORITIES.map(({ id }) => [id, { first: toMinutes(texts[`${id}.first`]!), resolve: toMinutes(texts[`${id}.resolve`]!) }]));
-    // NaN would arrive as null (= no deadline)
+    // NaN würde als null (= keine Frist) ankommen
     if (Object.values(targets).some((x) => Number.isNaN(x.first) || Number.isNaN(x.resolve))) return void toast.error(t("Bitte bei den Fristen nur Zahlen eingeben.", "Please enter only numbers for the deadlines."));
     setBusy(true);
     try {

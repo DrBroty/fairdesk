@@ -28,14 +28,14 @@
 }
 
 html, body, #root { height: 100%; }
-/* native select lists dark in dark mode, otherwise light grey on white */
+/* native Auswahllisten (select) im dunklen Modus dunkel, sonst hellgrau auf weiß */
 :root { color-scheme: light dark; }
-/* placeholders in fields: Tailwind makes them half transparent otherwise (too pale) */
+/* Platzhalter in Feldern: Tailwind macht sie sonst halb durchsichtig (zu blass) */
 @layer base {
   ::placeholder { color: var(--muted-foreground); opacity: 1; }
 }
-/* Buttons (DESIGN.md): every button has a fill or a border, never just text.
-   Shape/size (rounded, px, py) is set where the button is used. */
+/* Knöpfe (DESIGN.md → „Knöpfe“): jeder Knopf hat Fläche oder Rand, nie nur Text.
+   Form/Größe (rounded-full, px, py) setzt die Stelle selbst. */
 @layer components {
   .btn-secondary { background: var(--secondary); border: 1px solid var(--control-border); color: var(--foreground); }
   .btn-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--secondary) 70%, var(--control-border)); }
@@ -50,8 +50,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* help articles (HTML from the server, articles.ts) */
-.article { font-size: 17px; line-height: 1.65; overflow-wrap: anywhere; max-width: 70ch; } /* line length: DESIGN.md section 3 */
+/* Hilfe-Artikel (HTML vom Server, articles.ts) */
+.article { font-size: 17px; line-height: 1.65; overflow-wrap: anywhere; max-width: 70ch; } /* Zeilenlänge: DESIGN.md Abschnitt 3 */
 .article > * + * { margin-top: 0.9em; }
 .article h2 { font-size: 1.45em; font-weight: 700; line-height: 1.3; margin-top: 1.8em; padding-bottom: 0.25em; border-bottom: 1px solid var(--border); scroll-margin-top: 5rem; }
 .article h2:first-child { margin-top: 0; }
@@ -74,16 +74,16 @@ body {
 .article thead th { background: var(--secondary); font-weight: 650; border-top: none; }
 .article hr { border: none; border-top: 1px solid var(--border); margin: 1.5em 0; }
 
-/* brief highlight of the section after jumping there from search */
+/* kurzes Aufleuchten des Abschnitts nach dem Sprung aus der Suche */
 @keyframes hit { from { background: color-mix(in srgb, var(--blue) 18%, transparent); } to { background: transparent; } }
 .article .jump-hit { animation: hit 1.8s ease-out; border-radius: 6px; }
 
-/* messages of a request: keep line breaks */
+/* Nachrichten einer Anfrage: Zeilenumbrüche behalten */
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Desktop app (Windows/macOS): the header sits in the title bar
-   (manifest display_override window-controls-overlay). Empty space drags the window,
-   buttons/fields/menus stay clickable; the first row leaves room for minimise/close. */
+/* Desktop-App (Windows/macOS): Kopfzeile sitzt in der Titelleiste
+   (manifest display_override window-controls-overlay). Freie Fläche zieht das Fenster,
+   Knöpfe/Felder/Menüs bleiben klickbar; erste Zeile lässt Platz für Minimieren/Schließen. */
 @media (display-mode: window-controls-overlay) {
   .wco-header {
     -webkit-app-region: drag;
@@ -100,9 +100,9 @@ body {
   }
 }
 
-/* Touch (DESIGN.md section 4): tap target at least 44 px, invisible via ::after, the layout stays the same.
-   In @layer base so Tailwind classes such as `absolute`/`sticky` on a button still win.
-   Opt out with the class `no-touch-grow` (e.g. tightly packed grids). */
+/* Touch (DESIGN.md Abschnitt 4): Tippfläche mind. 44 px, unsichtbar über ::after, das Layout bleibt gleich.
+   In @layer base, damit Tailwind-Klassen wie `absolute`/`sticky` an einem Knopf weiter gewinnen.
+   Ausnahme per Klasse `no-touch-grow` (z. B. dicht gepackte Raster). */
 @layer base {
   @media (pointer: coarse) {
     :is(button, [role="button"], a[class*="btn-"]):not(.no-touch-grow) { position: relative; }
@@ -113,15 +113,15 @@ body {
       inset-inline: min(0px, calc((100% - 44px) / 2));
     }
   }
-  /* Wrapping (DESIGN.md section 3): no single word alone on the last line */
+  /* Umbruch (DESIGN.md Abschnitt 3): kein einzelnes Wort allein in der letzten Zeile */
   :where(h1, h2, h3) { text-wrap: balance; }
   :where(p, li) { text-wrap: pretty; }
 }
 
-/* Button effects (components/knopf-effekte.tsx).
-   Ideas from dqnamo.com/lab, own code. */
+/* Knopf-Effekte (DESIGN.md → Abschnitt 4 „Knopf-Effekte“, components/knopf-effekte.tsx).
+   Ideen von dqnamo.com/lab (keine Lizenz), eigener Code. Gleicher Block in Docs, Support, Admin, Familie. */
 @layer components {
-  /* Tactile: the primary button has an edge at the bottom that sinks in when pressed */
+  /* Fühlbar: Haupt-Knopf hat unten eine Kante, die beim Drücken einsinkt */
   .btn-tactile {
     --tactile-bg: var(--blue);
     --tactile-edge: color-mix(in oklab, var(--tactile-bg) 68%, black);
@@ -140,15 +140,15 @@ body {
       0 1px 3px -2px rgb(0 0 0 / 0.4);
   }
 
-  /* Press and hold: fill from the left, runs back on release */
+  /* Gedrückt halten: Füllung von links, läuft beim Loslassen zurück */
   .hold-button { position: relative; isolation: isolate; -webkit-touch-callout: none; transition: transform 120ms ease-out; }
   .hold-button .hold-track { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
   .hold-button .hold-fill { display: block; height: 100%; background: color-mix(in srgb, var(--red) 28%, transparent); transition: width 260ms ease-out; }
   .hold-button[data-holding] .hold-fill { transition: none; }
-  /* on a solid fill (red/blue) the progress darkens it */
+  /* auf voller Fläche (rot/blau) dunkelt die Füllung ab */
   .hold-button:is(.bg-red, .bg-blue) .hold-fill { background: rgb(0 0 0 / 0.25); }
 
-  /* Changing button text: width glides, new text comes from below */
+  /* Wechselnder Knopf-Text: Breite gleitet, neuer Text kommt von unten */
   .dyn-width { display: inline-flex; overflow: hidden; transition: width 280ms cubic-bezier(0.23, 1, 0.32, 1); }
   .dyn-label { animation: dyn-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }
 }
