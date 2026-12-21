@@ -9,7 +9,7 @@ import { LANG, t } from "@/utils/i18n";
 import { PRIORITIES, type Priority } from "@/utils/sla";
 import { cn } from "@/utils/tw";
 
-// Fristen je Priorität und Arbeitszeiten (nur Admins). Server: sla.ts
+// Deadlines per priority and working hours (admins only). Server: sla.ts
 
 interface Hours {
   days: number[];
@@ -19,21 +19,21 @@ interface Hours {
 }
 interface Settings {
   enabled: boolean;
-  /** Minuten, null = keine Frist */
+  /** minutes, null = no deadline */
   targets: Record<Priority, { first: number | null; resolve: number | null }>;
   hours: Hours | null;
 }
 type Part = "first" | "resolve";
 
-const input = "h-11 rounded-md border border-control-border bg-background px-3 text-[16px] tabular-nums outline-none focus:border-blue";
+const input = "h-11 rounded-md border border-control-border bg-background px-3 text-base tabular-nums";
 
-/** Minuten ↔ Stunden als Text („1,5“ bzw. „1.5“) */
+/** minutes ↔ hours as text ("1,5" in German, "1.5" in English) */
 const toText = (min: number | null) => (min === null ? "" : String(Math.round((min / 60) * 100) / 100).replace(".", LANG === "en" ? "." : ","));
 const toMinutes = (s: string) => (s.trim() ? Math.round(Number(s.trim().replace(",", ".")) * 60) : null);
 
 const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const zones = (current: string) => [...new Set([current, "UTC", ...(Intl.supportedValuesOf?.("timeZone") ?? [])])].sort();
-/** 1 = Montag … 7 = Sonntag */
+/** 1 = Monday … 7 = Sunday */
 const dayName = (d: number, style: "short" | "long") => new Date(Date.UTC(2024, 0, d)).toLocaleDateString(LANG === "en" ? "en-GB" : "de-DE", { weekday: style, timeZone: "UTC" }).replace(".", "");
 
 export function AdminSla() {
@@ -60,7 +60,7 @@ export function AdminSla() {
     e.preventDefault();
     if (busy || !texts) return;
     const targets = Object.fromEntries(PRIORITIES.map(({ id }) => [id, { first: toMinutes(texts[`${id}.first`]!), resolve: toMinutes(texts[`${id}.resolve`]!) }]));
-    // NaN würde als null (= keine Frist) ankommen
+    // NaN would arrive as null (= no deadline)
     if (Object.values(targets).some((x) => Number.isNaN(x.first) || Number.isNaN(x.resolve))) return void toast.error(t("Bitte bei den Fristen nur Zahlen eingeben.", "Please enter only numbers for the deadlines."));
     setBusy(true);
     try {
@@ -74,27 +74,24 @@ export function AdminSla() {
   }
 
   const check = "flex min-h-11 cursor-pointer items-center gap-3 font-semibold";
-  const box = "size-5 shrink-0 accent-blue";
+  const box = "size-5 shrink-0 accent-support";
 
   return (
-    <AdminPage adminOnly title={t("Fristen (SLA)", "Deadlines (SLA)")}>
-      <p className="mt-1 max-w-2xl text-[15px] text-muted-foreground">
-        {t(
+    <AdminPage adminOnly title={t("Fristen (SLA)", "Deadlines (SLA)")} intro={t(
           "Wie schnell Anfragen beantwortet und gelöst sein sollen. Die Uhr steht, solange der Kunde dran ist. Admins und Agenten bekommen eine Mail, wenn eine Frist bald abläuft und wenn sie vorbei ist.",
           "How fast requests should be answered and solved. The clock stops while you wait for the customer. Admins and agents get an email when a deadline is close and when it has passed.",
-        )}
-      </p>
+        )}>
       {texts === null ? (
         <Spinner />
       ) : (
-        <form onSubmit={save} className="mt-4 max-w-2xl space-y-6">
+        <form onSubmit={save} className="mt-8 max-w-2xl space-y-8">
           <label className={check}>
             <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className={box} />
             {t("Fristen einschalten", "Turn deadlines on")}
           </label>
 
           <fieldset>
-            <legend className="text-lg font-bold">{t("Fristen in Stunden", "Deadlines in hours")}</legend>
+            <legend className="text-2xl font-extrabold tracking-tight">{t("Fristen in Stunden", "Deadlines in hours")}</legend>
             <div className="mt-3 grid grid-cols-[5.5rem_1fr_1fr] items-center gap-x-3 gap-y-2 sm:grid-cols-[8rem_10rem_10rem]">
               <span />
               <span className="self-end text-sm text-muted-foreground">{t("Erste Antwort", "First answer")}</span>
@@ -120,7 +117,7 @@ export function AdminSla() {
           </fieldset>
 
           <fieldset>
-            <legend className="text-lg font-bold">{t("Arbeitszeiten", "Working hours")}</legend>
+            <legend className="text-2xl font-extrabold tracking-tight">{t("Arbeitszeiten", "Working hours")}</legend>
             <label className={cn(check, "mt-1")}>
               <input type="checkbox" checked={useHours} onChange={(e) => setUseHours(e.target.checked)} className={box} />
               {t("Fristen nur in der Arbeitszeit zählen", "Count deadlines only during working hours")}
@@ -137,7 +134,7 @@ export function AdminSla() {
                         aria-pressed={on}
                         aria-label={dayName(d, "long")}
                         onClick={() => setHours({ ...hours, days: on ? hours.days.filter((x) => x !== d) : [...hours.days, d].sort() })}
-                        className={cn("h-11 min-w-12 rounded-md border px-2 font-semibold", on ? "border-transparent bg-blue text-blue-foreground" : "border-control-border bg-background text-foreground")}
+                        className={cn("h-11 min-w-12 rounded-md border px-2 font-semibold", on ? "border-transparent bg-support text-support-foreground" : "border-control-border bg-background text-foreground")}
                       >
                         {dayName(d, "short")}
                       </button>
@@ -167,7 +164,7 @@ export function AdminSla() {
             )}
           </fieldset>
 
-          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile rounded-md bg-blue px-5 font-semibold text-blue-foreground disabled:opacity-50">
+          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile rounded-md bg-support px-5 font-semibold text-support-foreground disabled:opacity-50">
             {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
           </button>
         </form>

@@ -15,7 +15,7 @@ import Report from "./pages/report";
 import Request from "./pages/request";
 import Requests from "./pages/requests";
 
-// Öffentlich: Hilfe, Problem melden, Anfrage über persönlichen Link. Support-Team: Postfach nach Anmeldung per Mail-Link.
+// Public: help, report a problem, request through the personal link. Support team: inbox after signing in.
 const router = createBrowserRouter([
   { path: "/", element: <Home /> },
   { path: "/artikel/:slug", element: <ArticlePage /> },

@@ -14,7 +14,7 @@ Help articles · "Report a problem" · team inbox · encrypted at rest · no tra
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img src="docs/screenshot-light.png" alt="Fairdesk start page with search, report a problem and help articles" width="900">
+  <img src="docs/screenshot-light.png" alt="Fairdesk start page: search on the left, your own requests on the right" width="900">
 </picture>
 
 </div>
@@ -41,14 +41,15 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 - 📚 **Help center** with Markdown articles in German and English, table of contents and anchors
 - 🔍 **Search** that jumps straight to the matching section
 - 📝 **Report a problem** without an account, with attachments (images, PDF)
-- 🔗 **Personal request link** to read answers and reply, or simply reply by email
+- 🔗 **Personal request link** to read answers, reply with files, mark it as solved, or simply reply by email
+- 🔁 **Whose turn is it?** Every request says it, in the same words for customers and team
 - 👍 **"Was this helpful?"** on every article, stored without IP or cookie
 - 📱 **Installable web app (PWA)** from 320 px phones to desktop, light and dark mode
 - 🌍 **German and English** everywhere, team inbox included
 
 **For your team**
 
-- 📥 **Inbox** with status (open, answered, closed), search and internal notes
+- 📥 **Inbox** sorted by whose turn it is, with search, internal notes, keyboard shortcuts and a switch to see a request the way the customer does
 - 👥 **Team roles:** admin, agent, read only, managed in the inbox
 - 💬 **Canned replies** with `{name}` placeholder
 - 🏷 **Request categories** you set up yourself in the inbox (German + English names, order, hide)
@@ -69,16 +70,25 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 - Strict **Content Security Policy**, only the start page and articles are indexable
 
 <div align="center">
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/inbox-dark.png">
+  <img src="docs/inbox-light.png" alt="Fairdesk team inbox: list, conversation and details" width="900">
+</picture>
+
+<br>
+
 <table>
   <tr>
     <td><img src="docs/mobile-start.png" alt="Start page on a phone" width="240"></td>
     <td><img src="docs/mobile-report.png" alt="Report a problem on a phone" width="240"></td>
-    <td><img src="docs/mobile-article.png" alt="Help article on a phone" width="240"></td>
+    <td><img src="docs/mobile-request.png" alt="A request on a phone" width="240"></td>
   </tr>
   <tr>
     <td align="center"><sub>Start page</sub></td>
     <td align="center"><sub>Report a problem</sub></td>
-    <td align="center"><sub>Help article</sub></td>
+    <td align="center"><sub>Your request</sub></td>
   </tr>
 </table>
 </div>
@@ -141,6 +151,8 @@ bun run build        # builds the web app
 bun test             # needs PostgreSQL
 bun run typecheck
 ```
+
+Design rules: [DESIGN.md](DESIGN.md) (German).
 
 Tests use `TEST_DATABASE_URL` (default `postgres://support:support@localhost:5432/supporttest`).
 

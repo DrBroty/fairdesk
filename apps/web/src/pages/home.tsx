@@ -1,10 +1,13 @@
-import { Activity, ArrowRight, BookOpen, ChevronRight, Inbox, MessageSquarePlus, Search, Wrench, X } from "lucide-react";
+import { ArrowRight, MessageSquarePlus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Shell, useConfig } from "@/components/shell";
+import { TurnMark } from "@/components/turn";
 import { api } from "@/utils/api";
+import { shortDate } from "@/utils/date";
 import { LANG, t } from "@/utils/i18n";
-import { localTickets } from "@/utils/local-tickets";
+import { useMyTickets, type MyTicket } from "@/utils/my-tickets";
+import { cn } from "@/utils/tw";
 
 export interface ArticleMeta {
   slug: string;
@@ -39,7 +42,7 @@ export function useArticles() {
 
 export const hitHref = (h: { slug: string; anchor: string | null }) => `/artikel/${h.slug}${h.anchor ? `#${h.anchor}` : ""}`;
 
-/** Suche über alle Artikel, Ergebnisse direkt beim Tippen */
+/** search across all articles, results while typing */
 export function useSearch(query: string) {
   const [hits, setHits] = useState<Hit[] | null>(null);
   useEffect(() => {
@@ -62,21 +65,17 @@ export function useSearch(query: string) {
   return hits;
 }
 
-export function HitList({ hits, onPick }: { hits: Hit[]; onPick?: () => void }) {
+export function HitList({ hits }: { hits: Hit[] }) {
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl bg-background text-foreground">
       {hits.map((h) => (
         <li key={`${h.slug}#${h.anchor}`}>
-          <Link to={hitHref(h)} onClick={onPick} className="flex items-start gap-3 px-4 py-3 hover:bg-secondary">
-            <BookOpen className="mt-0.5 size-4.5 shrink-0 text-blue" />
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold">
-                {h.title}
-                {h.heading && <span className="font-normal text-muted-foreground"> › {h.heading}</span>}
-              </span>
-              <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{h.snippet}</span>
+          <Link to={hitHref(h)} className="block px-5 py-3.5 hover:bg-secondary focus-visible:-outline-offset-4">
+            <span className="block text-[17px] font-bold">
+              {h.title}
+              {h.heading && <span className="font-normal text-muted-foreground"> / {h.heading}</span>}
             </span>
-            <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span className="mt-0.5 line-clamp-2 block text-[15px] text-muted-foreground">{h.snippet}</span>
           </Link>
         </li>
       ))}
@@ -84,130 +83,135 @@ export function HitList({ hits, onPick }: { hits: Hit[]; onPick?: () => void }) 
   );
 }
 
-function ActionCard({ to, href, icon, title, text }: { to?: string; href?: string; icon: React.ReactNode; title: string; text: string }) {
-  const inner = (
+/** Right half without own requests: write to support, and what happens then */
+function WriteToUs({ subject }: { subject: string }) {
+  return (
     <>
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue text-blue-foreground">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{title}</span>
-        <span className="block text-sm text-muted-foreground">{text}</span>
-      </span>
-      <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+      <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t("Schreib uns", "Write to us")}</h2>
+      <p className="mt-3 max-w-[38ch] text-[17px] text-desk-muted">
+        {t("Ohne Konto. Die Antwort kommt per Mail, und du siehst jederzeit, wer gerade dran ist.", "No account needed. The answer comes by email, and you can always see whose turn it is.")}
+      </p>
+      <div className="min-h-8 flex-1" />
+      <Link to="/melden" state={{ subject }} className="btn-tactile btn-user inline-flex h-13 items-center gap-2.5 self-start rounded-md px-6 text-lg font-bold">
+        <MessageSquarePlus className="size-5" /> {t("Problem melden", "Report a problem")}
+      </Link>
     </>
-  );
-  const cls = "flex items-center gap-3 rounded-xl border border-border bg-background p-4 transition hover:bg-secondary active:scale-[0.99]";
-  return to ? (
-    <Link to={to} className={cls}>{inner}</Link>
-  ) : (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>{inner}</a>
   );
 }
 
+/** Right half with own requests: where they stand */
+function YourRequests({ list }: { list: MyTicket[] }) {
+  // your turn first, then ours, finished ones last
+  const order = { answered: 0, open: 1, closed: 2 };
+  const shown = [...list].sort((a, b) => order[a.status] - order[b.status]).slice(0, 3);
+  return (
+    <>
+      <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t("Deine Anfragen", "Your requests")}</h2>
+      <ul className="mt-5 divide-y divide-desk-line border-y border-desk-line">
+        {shown.map((x) => (
+          <li key={x.key}>
+            <Link to={x.to} className="block py-3.5 underline-offset-4 hover:underline">
+              <span className="line-clamp-2 text-[17px] font-bold">{x.subject}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-desk-muted">
+                <TurnMark status={x.status} onDesk className="text-desk-foreground" />
+                <span className="text-sm tabular-nums">#{x.number}, {shortDate(x.at)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="min-h-6 flex-1" />
+      <div className="flex flex-wrap gap-3">
+        <Link to="/anfragen" className="btn-tactile btn-user inline-flex h-12 items-center rounded-md px-5 font-bold">{t("Alle ansehen", "See all")}</Link>
+        <Link to="/melden" className="inline-flex h-12 items-center rounded-md border border-desk-muted px-5 font-semibold">{t("Neues Problem melden", "Report a new problem")}</Link>
+      </div>
+    </>
+  );
+}
+
+/** Start: the two sides of the desk. Left you ask and search, right support answers. */
 export default function Home() {
   const config = useConfig();
   const articles = useArticles();
   const [query, setQuery] = useState("");
   const hits = useSearch(query);
   const input = useRef<HTMLInputElement>(null);
-  const hasLocal = localTickets().length > 0;
+  const { list } = useMyTickets();
 
   const name = config?.productName ?? "";
   useEffect(() => {
     if (name) document.title = `Support · ${name}`;
   }, [name]);
 
-  const groups = [
-    { id: "hilfe", title: name ? t(`Hilfe zu ${name}`, `Help for ${name}`) : t("Hilfe", "Help"), icon: <BookOpen className="size-4.5" /> },
-  ];
-
   return (
     <Shell>
-      <section className="pb-2 pt-4 text-center sm:pt-10">
-        <h1 className="text-[2rem] font-bold leading-tight tracking-tight sm:text-5xl">{t("Wie können wir helfen?", "How can we help?")}</h1>
-        <p className="mt-3 text-[17px] text-muted-foreground">{t("Durchsuche die Hilfe oder melde dich bei uns.", "Search the help or get in touch.")}</p>
-        <div className="relative mx-auto mt-6 max-w-3xl">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            ref={input}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("z. B. Passwort vergessen, Einladung, iPhone", "e.g. forgot password, invitation, iPhone")}
-            aria-label={t("Hilfe durchsuchen", "Search help")}
-            enterKeyHint="search"
-            className="w-full rounded-xl border border-border bg-secondary py-3.5 pl-12 pr-11 text-[17px] outline-none transition focus:border-blue focus:bg-background [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                input.current?.focus();
-              }}
-              aria-label={t("Suche leeren", "Clear search")}
-              className="absolute right-2.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-fill"
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
-      </section>
+      <div className={cn("grid gap-2 lg:grid-cols-[1.7fr_1fr]", hits !== null && "items-start")}>
+        <section className="side-user flex min-h-[21rem] flex-col p-6 sm:p-10 lg:min-h-[31rem] lg:p-14">
+          <h1 className="text-[clamp(3rem,8.5vw,7rem)] font-extrabold leading-[0.92] tracking-[-0.045em]">{t("Was ist los?", "What's wrong?")}</h1>
+          <p className="mt-5 max-w-[44ch] text-lg text-user-muted sm:text-xl">{t("Beschreib es mit ein paar Worten. Passende Hilfe erscheint sofort.", "Describe it in a few words. Matching help shows up right away.")}</p>
+          <div className="min-h-8 flex-1" />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-5 top-1/2 size-6 -translate-y-1/2 text-foreground" />
+            <input
+              ref={input}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("Login geht nicht", "Login fails")}
+              aria-label={t("Hilfe durchsuchen", "Search help")}
+              enterKeyHint="search"
+              className="h-16 w-full rounded-xl bg-background pl-14 pr-14 text-lg text-foreground sm:h-[4.5rem] sm:text-xl [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  input.current?.focus();
+                }}
+                aria-label={t("Suche leeren", "Clear search")}
+                className="btn-outline absolute right-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-md"
+              >
+                <X className="size-5" />
+              </button>
+            )}
+          </div>
+          <div aria-live="polite">
+            {hits !== null && (
+              <div className="mt-2 space-y-2">
+                {hits.length > 0 && <HitList hits={hits.slice(0, 5)} />}
+                <Link to="/melden" state={{ subject: query.trim() }} className="flex items-center gap-4 rounded-xl bg-background px-5 py-4 text-foreground hover:bg-secondary">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[17px] font-bold">{hits.length ? t("Nicht dabei?", "Not in the list?") : t("Dazu gibt es noch keinen Artikel.", "There is no article about this yet.")}</span>
+                    <span className="block text-[15px] text-muted-foreground">{t("Schick uns deine Frage, der Text wird übernommen.", "Send us your question, the text is carried over.")}</span>
+                  </span>
+                  <ArrowRight className="size-5 shrink-0" />
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
 
-      {hits !== null && (
-        <section className="mx-auto mt-4 max-w-3xl" aria-live="polite">
-          {hits.length ? (
-            <HitList hits={hits} />
-          ) : (
-            <div className="rounded-xl border border-border p-5 text-center">
-              <p className="font-semibold">{t("Nichts gefunden.", "Nothing found.")}</p>
-              <p className="mt-1 text-muted-foreground">{t("Schreib uns, wir helfen gern.", "Write to us, we're happy to help.")}</p>
-              <Link to="/melden" state={{ subject: query }} className="mt-3 inline-flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">
-                <MessageSquarePlus className="size-4" /> {t("Problem melden", "Report a problem")}
-              </Link>
-            </div>
-          )}
+        <section className="side-support flex flex-col p-6 sm:p-10 lg:min-h-[31rem]">{list?.length ? <YourRequests list={list} /> : <WriteToUs subject={query.trim()} />}</section>
+      </div>
+
+      {(articles === null || articles.length > 0) && (
+        <section className="mt-16 lg:grid lg:grid-cols-[1fr_2.2fr] lg:gap-12">
+          <h2 className="text-3xl font-extrabold tracking-tight">{t("Zum Nachlesen", "Read up on it")}</h2>
+          <ul className="mt-5 border-t border-border lg:mt-0 lg:border-t-0">
+            {articles === null
+              ? [0, 1, 2].map((i) => <li key={i} className="my-3 h-16 animate-pulse rounded-md bg-secondary" />)
+              : articles.map((a) => (
+                  <li key={a.slug} className="border-b border-border first:lg:-mt-4">
+                    <Link to={`/artikel/${a.slug}`} className="group block py-4">
+                      <span className="text-xl font-bold decoration-user-strong decoration-[3px] underline-offset-[6px] group-hover:underline">{a.title}</span>
+                      <span className="mt-1 block max-w-[65ch] text-muted-foreground">{a.description}</span>
+                    </Link>
+                  </li>
+                ))}
+          </ul>
         </section>
       )}
-
-      <section className="mt-8 grid gap-3 sm:grid-cols-2">
-        <ActionCard to="/melden" icon={<MessageSquarePlus className="size-5" />} title={t("Problem melden", "Report a problem")} text={t("Auch ohne Konto. Die Antwort kommt per Mail.", "No account needed. The answer comes by email.")} />
-        {hasLocal || !config?.statusUrl ? (
-          <ActionCard to="/anfragen" icon={<Inbox className="size-5" />} title={t("Meine Anfragen", "My requests")} text={t("Antworten lesen und weiterschreiben.", "Read answers and reply.")} />
-        ) : (
-          <ActionCard href={config.statusUrl} icon={<Activity className="size-5" />} title={t("Status der Dienste", "Service status")} text={t("Läuft gerade alles? Hier siehst du es.", "Is everything running? See it here.")} />
-        )}
-      </section>
-      {hasLocal && config?.statusUrl && (
-        <p className="mt-3 text-center text-sm text-muted-foreground">
-          <a href={config.statusUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-foreground hover:underline underline-offset-4">
-            <Activity className="size-4" /> {t("Status der Dienste ansehen", "See service status")}
-          </a>
-        </p>
-      )}
-      {groups.map((g) => {
-        const list = (articles ?? []).filter((a) => a.group === g.id);
-        if (articles && !list.length) return null;
-        return (
-          <section key={g.id} className="mt-10">
-            <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
-              <span className="text-blue">{g.icon}</span> {g.title}
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {articles === null
-                ? [0, 1, 2, 3].map((i) => <div key={i} className="h-[76px] animate-pulse rounded-xl bg-secondary" />)
-                : list.map((a) => (
-                    <Link key={a.slug} to={`/artikel/${a.slug}`} className="group rounded-xl border border-border bg-background p-4 transition hover:border-blue hover:bg-secondary">
-                      <span className="flex items-center justify-between gap-2 font-semibold">
-                        {a.title}
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-blue" />
-                      </span>
-                      <span className="mt-1 block text-sm text-muted-foreground">{a.description}</span>
-                    </Link>
-                  ))}
-            </div>
-          </section>
-        );
-      })}
     </Shell>
   );
 }

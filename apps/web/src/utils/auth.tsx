@@ -5,11 +5,11 @@ export interface User {
   id: string;
   username: string;
   email: string;
-  /** Rolle im Team (Rechte prüft der Server, team.ts), null = Kunde */
+  /** role on the team (the server checks permissions, team.ts), null = customer */
   role: "admin" | "agent" | "viewer" | null;
-  /** darf ins Postfach */
+  /** may open the inbox */
   team: boolean;
-  /** darf alles: Team, Kategorien, Textbausteine, löschen */
+  /** may do everything: team, categories, canned replies, delete */
   admin: boolean;
 }
 
@@ -47,7 +47,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export const useAuth = () => useContext(Ctx);
 
-/** angemeldeter Nutzer oder null (auch während des Ladens) */
+/** signed-in user or null (also while loading) */
 export function useMaybeUser(): User | null {
   const { state } = useAuth();
   return state.status === "in" ? state.user : null;

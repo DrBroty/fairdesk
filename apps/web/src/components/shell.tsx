@@ -1,14 +1,16 @@
-import { Activity, LifeBuoy, LogOut, MessageSquarePlus } from "lucide-react";
+import { Activity, Inbox, LifeBuoy, LogOut, MessageSquarePlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { getConfig, type Config } from "@/utils/api";
-import { useAuth, useMaybeUser } from "@/utils/auth";
+import { useAuth } from "@/utils/auth";
 import { LANG, setLang, t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
 import { BuildId } from "./build-id";
 import { SupportLogo } from "./logo";
 import { StatusBanner } from "./status-banner";
+
+// Shell of the public side (people who ask). The team side has its own: desk.tsx
 
 export function useConfig() {
   const [config, setConfig] = useState<Config | null>(null);
@@ -18,71 +20,78 @@ export function useConfig() {
   return config;
 }
 
-function UserBar() {
-  const user = useMaybeUser()!;
+/** Sign out and go to `to` */
+export function useSignOut(to = "/") {
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  async function out() {
-    setBusy(true);
+  return async () => {
     await logout();
-    toast.success("Abgemeldet.");
-    navigate("/", { replace: true });
-    setBusy(false);
-  }
-  return (
-    <div className="flex shrink-0 items-center gap-2">
-      <span className="hidden max-w-[14rem] truncate text-sm text-muted-foreground lg:inline" title={user.email}>{user.email}</span>
-      <button type="button" onClick={() => void out()} disabled={busy} aria-label={t("Abmelden", "Sign out")} className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-semibold disabled:opacity-60">
-        <LogOut className="size-4" />
-        <span className="hidden sm:inline">{t("Abmelden", "Sign out")}</span>
-      </button>
-    </div>
-  );
+    toast.success(t("Abgemeldet.", "Signed out."));
+    navigate(to, { replace: true });
+  };
 }
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
-  cn("rounded-md px-3 py-1.5 text-[15px] font-medium transition-colors hover:bg-secondary", isActive ? "bg-secondary text-foreground" : "text-muted-foreground");
+  cn("rounded-lg px-3 py-2 text-base font-semibold underline-offset-[6px] hover:underline", isActive && "underline decoration-user-strong decoration-[3px]");
 
 export function Header() {
   const { state } = useAuth();
+  const config = useConfig();
+  const signOut = useSignOut();
   const user = state.status === "in" ? state.user : null;
   return (
-    <header className="wco-header sticky top-0 z-20 border-b border-border bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <div className="wco-bar flex w-full items-center gap-2 px-3 py-2 sm:px-6 lg:px-10">
-        <Link to="/" className="mr-1 flex shrink-0 items-center gap-2 rounded-lg py-1 pr-1" aria-label={t("Support Startseite", "Support home")}>
-          <SupportLogo className="size-8" />
-          <span className="text-lg font-bold tracking-tight">Support</span>
+    <header className="wco-header sticky top-0 z-20 bg-background pt-[env(safe-area-inset-top)]">
+      <div className="wco-bar mx-auto flex w-full max-w-[90rem] items-center gap-1 px-4 py-3 sm:px-6 lg:px-8">
+        <Link to="/" className="mr-2 flex min-w-0 items-center gap-2.5 rounded-lg py-1 pr-2" aria-label={t("Support Startseite", "Support home")}>
+          <SupportLogo className="size-9 shrink-0" />
+          <span className="truncate text-xl font-extrabold tracking-tight">{config?.productName || "Support"}</span>
         </Link>
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center md:flex">
           <NavLink to="/" end className={navLink}>{t("Hilfe", "Help")}</NavLink>
           <NavLink to="/anfragen" className={navLink}>{t("Meine Anfragen", "My requests")}</NavLink>
-          {user?.team && <NavLink to="/admin" className={navLink}>{t("Postfach", "Inbox")}</NavLink>}
         </nav>
         <div className="flex-1" />
-        <Link
-          to="/melden"
-          aria-label={t("Problem melden", "Report a problem")}
-          className="flex shrink-0 items-center gap-1.5 btn-tactile rounded-md bg-blue px-3.5 py-2 text-[15px] font-semibold text-blue-foreground"
-        >
+        {user?.team && (
+          <Link to="/admin" className="btn-outline mr-1 flex h-11 shrink-0 items-center gap-2 rounded-md px-3 font-semibold" aria-label={t("Zum Postfach", "To the inbox")}>
+            <Inbox className="size-4.5" /> <span className="hidden sm:inline">{t("Postfach", "Inbox")}</span>
+          </Link>
+        )}
+        {user ? (
+          <button type="button" onClick={() => void signOut()} title={user.email} aria-label={t("Abmelden", "Sign out")} className="btn-outline mr-1 grid size-11 shrink-0 place-items-center rounded-md">
+            <LogOut className="size-4.5" />
+          </button>
+        ) : (
+          <NavLink to="/anmelden" className={(a) => cn(navLink(a), "hidden sm:block")}>{t("Anmelden", "Sign in")}</NavLink>
+        )}
+        <Link to="/melden" className="btn-tactile flex h-11 shrink-0 items-center gap-2 rounded-md bg-support px-4 font-bold text-support-foreground">
           <MessageSquarePlus className="size-4.5" />
           <span className="hidden sm:inline">{t("Problem melden", "Report a problem")}</span>
-          <span className="hidden min-[360px]:inline sm:hidden">{t("Melden", "Report")}</span>
+          <span className="sm:hidden">{t("Melden", "Report")}</span>
         </Link>
-        {user ? <UserBar /> : (
-          <Link to="/anmelden" className="btn-outline shrink-0 rounded-md px-3 py-2 text-[15px] font-semibold">{t("Anmelden", "Sign in")}</Link>
-        )}
       </div>
     </header>
   );
 }
 
+/** Phones: the two places people need at any time, always within reach of the thumb */
+function MobileNav() {
+  const item = ({ isActive }: { isActive: boolean }) =>
+    cn("flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[13px] font-semibold", isActive ? "bg-user text-user-foreground" : "text-muted-foreground");
+  return (
+    <nav className="sticky bottom-0 z-20 flex gap-1 border-t border-border bg-background px-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
+      <NavLink to="/" end className={item}><LifeBuoy className="size-5" /> {t("Hilfe", "Help")}</NavLink>
+      <NavLink to="/anfragen" className={item}><Inbox className="size-5" /> {t("Meine Anfragen", "My requests")}</NavLink>
+    </nav>
+  );
+}
+
 export function Footer() {
   const config = useConfig();
-  const link = "hover:text-foreground hover:underline underline-offset-4";
+  const { state } = useAuth();
+  const link = "font-medium underline-offset-4 hover:text-foreground hover:underline";
   return (
-    <footer className="mt-16 border-t border-border pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 text-sm text-muted-foreground">
-      <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-2 px-4 sm:px-6 lg:px-10">
+    <footer className="mx-auto mt-20 w-full max-w-[90rem] px-4 pb-6 text-[15px] text-muted-foreground sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-6">
         {config?.statusUrl && (
           <a href={config.statusUrl} target="_blank" rel="noopener noreferrer" className={cn(link, "flex items-center gap-1.5")}>
             <Activity className="size-4" /> {t("Status der Dienste", "Service status")}
@@ -91,25 +100,25 @@ export function Footer() {
         {config?.imprintUrl && <a href={config.imprintUrl} className={link}>{t("Impressum", "Imprint")}</a>}
         {config?.privacyUrl && <a href={config.privacyUrl} className={link}>{t("Datenschutz", "Privacy")}</a>}
         {config?.sourceUrl && <a href={config.sourceUrl} target="_blank" rel="noopener noreferrer" className={link}>{t("Quellcode", "Source code")}</a>}
+        {state.status !== "in" && <Link to="/anmelden" className={link}>{t("Anmelden", "Sign in")}</Link>}
         <button type="button" onClick={() => setLang(LANG === "de" ? "en" : "de")} className={link}>
           {LANG === "de" ? "English" : "Deutsch"}
         </button>
-        <Link to="/anmelden" className={link}>{t("Anmelden", "Sign in")}</Link>
-        <div className="flex-1" />
-        <BuildId className="-ml-1" />
+        <BuildId className="sm:ml-auto" />
       </div>
     </footer>
   );
 }
 
-/** Seite mit Kopf- und Fußzeile */
-export function Shell({ children }: { children: React.ReactNode; wide?: boolean }) {
+/** Page with header and footer. `className` sets the width of the content, every page has its own layout. */
+export function Shell({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div className="flex min-h-full flex-col">
       <Header />
       <StatusBanner />
-      <main className={"w-full flex-1 px-4 pt-6 sm:px-6 lg:px-10"}>{children}</main>
+      <main className={cn("mx-auto w-full max-w-[90rem] flex-1 px-4 pt-4 sm:px-6 lg:px-8", className)}>{children}</main>
       <Footer />
+      <MobileNav />
     </div>
   );
 }

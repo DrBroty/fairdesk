@@ -11,14 +11,14 @@ interface Status {
   url: string;
 }
 
-// einmal pro Seitenaufruf holen (Server fragt die Statusseite höchstens alle 2 Minuten)
+// fetch once per page load (the server asks the status page at most every 2 minutes)
 let cached: Promise<Status | null> | null = null;
 function loadStatus() {
   cached ??= api<Status>("/api/status").catch(() => null);
   return cached;
 }
 
-/** Hinweis oben, wenn die Statusseite eine Störung oder Wartung zeigt. Sonst nichts. */
+/** Notice at the top if the status page shows an outage or maintenance. Otherwise nothing. */
 export function StatusBanner() {
   const [s, setS] = useState<Status | null>(null);
   useEffect(() => {
@@ -39,8 +39,8 @@ export function StatusBanner() {
       : t("Gerade gibt es eine Störung.", "There is an outage right now.");
 
   return (
-    <div role="status" className="border-b border-orange bg-orange/15">
-      <div className="flex w-full items-start gap-2.5 px-4 py-3 sm:px-6 lg:px-10">
+    <div role="status" className="mx-4 mb-2 rounded-2xl bg-orange-soft sm:mx-6 lg:mx-8">
+      <div className="flex w-full items-start gap-2.5 px-4 py-3 sm:px-5">
         <Icon className="mt-0.5 size-5 shrink-0 text-orange" />
         <p className="min-w-0 flex-1 text-[15px]">
           <strong className="font-semibold">{title}</strong>{" "}

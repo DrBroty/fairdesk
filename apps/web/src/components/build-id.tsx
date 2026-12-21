@@ -1,8 +1,9 @@
 import { toast } from "sonner";
 import { BUILD_ID } from "@/utils/build-id";
+import { t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
 
-/** graue Build-Nummer, antippen = kopieren */
+/** grey build number, tap to copy */
 export function BuildId({ className }: { className?: string }) {
   return (
     <button
@@ -10,11 +11,11 @@ export function BuildId({ className }: { className?: string }) {
       onClick={() =>
         void navigator.clipboard
           .writeText(BUILD_ID)
-          .then(() => toast.success(`Build ${BUILD_ID} kopiert`))
-          .catch(() => toast.error("Kopieren ging nicht"))
+          .then(() => toast.success(t(`Build ${BUILD_ID} kopiert`, `Build ${BUILD_ID} copied`)))
+          .catch(() => toast.error(t("Kopieren ging nicht", "Could not copy")))
       }
-      title="Build-Nummer kopieren"
-      className={cn("rounded px-1 font-mono text-xs text-muted-foreground hover:text-foreground", className)}
+      title={t("Build-Nummer kopieren", "Copy build number")}
+      className={cn("rounded px-1 text-sm text-muted-foreground hover:text-foreground", className)}
     >
       Build {BUILD_ID}
     </button>

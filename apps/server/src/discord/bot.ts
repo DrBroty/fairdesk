@@ -17,7 +17,7 @@ const CLOSE = "fairdesk:close";
 /** messages per ticket and day from Discord (flood protection) */
 export const MAX_PER_DAY = 200;
 const SNOWFLAKE = /^\d{5,25}$/;
-const COLOR = 0x0f766e;
+const COLOR = 0x0f4a3c;
 /** embed description: at most 4096 characters */
 const MAX_PART = 4000;
 

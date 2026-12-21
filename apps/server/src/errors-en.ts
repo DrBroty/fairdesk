@@ -24,6 +24,7 @@ const EN: Record<string, string> = {
   "Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.": "This link does not work. Please check that it is complete.",
   "Dafür fehlt dir die Berechtigung.": "You do not have permission for that.",
   "Diese Adresse steht in SUPPORT_ADMINS und ist immer Admin.": "This address is in SUPPORT_ADMINS and is always an admin.",
+  "Diese Anfrage hat schon sehr viele Anhänge. Bitte ohne Anhang senden.": "This request already has very many attachments. Please send without one.",
   "Diese Person ist nicht im Team.": "This person is not on the team.",
   "Diese Rolle gibt es nicht.": "This role does not exist.",
   "Ein Anhang ist leer.": "An attachment is empty.",

@@ -308,6 +308,30 @@ describe("Problem melden ohne Konto", () => {
     expect(list.tickets.map((t: { id: string }) => t.id)).toEqual([ticketId]);
   });
 
+  test("status for saved links, person marks the request as solved, writing reopens it", async () => {
+    const state = async (tokens: unknown[]) => (await (await call("/api/anfrage/stand", { json: { tokens } })).json()).tickets;
+    const list = await state([access, "falsch", 7]);
+    expect(list).toEqual([{ number, subject: form.subject, status: "answered", updatedAt: expect.any(String) }, null, null]);
+    expect((await call("/api/anfrage/stand", { json: { tokens: [access] }, origin: null })).status).toBe(403);
+
+    expect((await call("/api/anfrage/erledigt", { json: { token: "falsch" } })).status).toBe(404);
+    const done = await (await call("/api/anfrage/erledigt", { json: { token: access } })).json();
+    expect(done.status).toBe("closed");
+    expect(done.messages.at(-1)).toMatchObject({ author: "system", body: "Vom Nutzer als erledigt markiert." });
+    // twice: no second line
+    expect((await (await call("/api/anfrage/erledigt", { json: { token: access } })).json()).messages).toHaveLength(done.messages.length);
+    expect((await state([access]))[0].status).toBe("closed");
+    // signed in: only for the own address
+    const { cookie } = await login();
+    expect((await call("/api/meine/erledigt", { cookie, json: { id: ticketId } })).status).toBe(404);
+
+    const again = await (await call("/api/anfrage/antworten", { json: { token: access, body: "Doch noch nicht.", files: [{ name: "foto.png", data: PNG.toString("base64") }] } })).json();
+    expect(again.status).toBe("open");
+    expect(again.messages.at(-1).files[0]).toMatchObject({ name: "foto.png", type: "image/png" });
+    const svg = [{ name: "x.svg", data: Buffer.from("<svg>").toString("base64") }];
+    expect((await call("/api/anfrage/antworten", { json: { token: access, body: "Mit SVG", files: svg } })).status).toBe(400);
+  });
+
   test("höchstens 3 Anfragen je Adresse und Tag", async () => {
     for (let i = 0; i < 3; i++) expect((await call("/api/anfragen", { json: { ...form, email: "viel@example.com", form: oldFormToken() } })).status).toBe(200);
     expect((await call("/api/anfragen", { json: { ...form, email: "viel@example.com", form: oldFormToken() } })).status).toBe(429);

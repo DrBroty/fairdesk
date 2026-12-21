@@ -29,10 +29,14 @@ const loginPerIp = new Limiter(10, 60 * 60 * 1000);
 // Redeeming a link or key: guessing is pointless (keys are 256 bit), the limit only slows down hammering
 const redeemPerIp = new Limiter(60, 60 * 60 * 1000);
 const loginPerMail = new Limiter(5, 60 * 60 * 1000);
+// Status of the requests on this device (start page, "My requests"): cheap, only stops floods
+const statePerIp = new Limiter(600, 60 * 60 * 1000);
 // "Did this help?": per connection
 const feedbackPerIp = new Limiter(30, 60 * 60 * 1000);
 const MAX_WEB_TICKETS_PER_EMAIL = 3;
 const MAX_REPLIES_PER_DAY = 30;
+/** attachments per request, all replies together */
+const MAX_FILES_PER_TICKET = 15;
 
 const langOf = (url: URL): Lang => {
   const l = url.searchParams.get("lang");
@@ -238,10 +242,26 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
   }
   if (path === "/api/anfrage/antworten" && method === "POST") {
-    const data = await body<{ token?: unknown; body?: unknown }>(req, 100_000);
+    const data = await body<{ token?: unknown; body?: unknown; files?: unknown }>(req, 15_000_000);
+    if (!data) return err("Nachricht oder Anhänge sind zu groß.", 413);
+    const t = typeof data.token === "string" ? await ticketByAccess(data.token) : null;
+    if (!t) return err("Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.", 404);
+    return customerReply(t, t.name || t.email, data.body, data.files);
+  }
+  // The person marks their own request as solved
+  if (path === "/api/anfrage/erledigt" && method === "POST") {
+    const data = await body<{ token?: unknown }>(req, 1_000);
     const t = typeof data?.token === "string" ? await ticketByAccess(data.token) : null;
     if (!t) return err("Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.", 404);
-    return customerReply(t, t.name || t.email, data?.body);
+    return customerDone(t);
+  }
+  // Current status for the personal links saved on this device. Unknown links come back as null.
+  if (path === "/api/anfrage/stand" && method === "POST") {
+    if (!statePerIp.take(clientIp(req, directIp))) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
+    const data = await body<{ tokens?: unknown }>(req, 10_000);
+    const tokens = Array.isArray(data?.tokens) ? data.tokens.slice(0, 50) : [];
+    const list = await Promise.all(tokens.map((x) => (typeof x === "string" ? ticketByAccess(x) : null)));
+    return json({ tickets: list.map((t) => (t ? { number: t.number, subject: t.subject, status: t.status, updatedAt: t.updated_at } : null)) });
   }
 
   // ---------- signed in ----------
@@ -251,11 +271,12 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
   if (path === "/api/meine/anfragen" && method === "GET") {
     return json({ tickets: (await ticketsOfEmail(user.email)).map(publicTicket) });
   }
-  if ((path === "/api/meine/lesen" || path === "/api/meine/antworten") && method === "POST") {
-    const data = await body<{ id?: unknown; body?: unknown }>(req, 100_000);
+  if ((path === "/api/meine/lesen" || path === "/api/meine/antworten" || path === "/api/meine/erledigt") && method === "POST") {
+    const data = await body<{ id?: unknown; body?: unknown; files?: unknown }>(req, 15_000_000);
     const t = isUuid(data?.id) ? await getTicket(data.id) : null;
     if (!t || t.email.toLowerCase() !== user.email.toLowerCase()) return err("Anfrage gibt es nicht.", 404);
-    if (path === "/api/meine/antworten") return customerReply(t, t.name || t.email, data?.body);
+    if (path === "/api/meine/antworten") return customerReply(t, t.name || t.email, data?.body, data?.files);
+    if (path === "/api/meine/erledigt") return customerDone(t);
     return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
   }
 
@@ -311,14 +332,30 @@ async function createFromWeb(req: Request, directIp: string | null): Promise<Res
   return json({ id: ticket.id, number: ticket.number, access: accessToken, mailed });
 }
 
-async function customerReply(t: Ticket, name: string, raw: unknown): Promise<Response> {
+async function customerReply(t: Ticket, name: string, raw: unknown, rawFiles?: unknown): Promise<Response> {
   const text = typeof raw === "string" ? cleanBody(raw) : "";
   if (!text) return err("Bitte etwas schreiben.", 400);
   if ((await recentMessages(t.id)) >= MAX_REPLIES_PER_DAY) return err("Heute schon sehr viele Nachrichten. Bitte morgen wieder.", 429);
   if (countLinks(text) > MAX_LINKS) return err(`Bitte höchstens ${MAX_LINKS} Links.`, 400);
-  const { status } = await addMessage(t, { author: "customer", userId: null, authorName: name, body: text, via: "web" });
-  void notifyAdmins(t, text, false);
+  const parsed = parseFiles(rawFiles);
+  if ("error" in parsed) return err(parsed.error, 400);
+  if (parsed.files.length) {
+    const have = [...(await filesOf(t.id)).values()].reduce((n, l) => n + l.length, 0);
+    if (have + parsed.files.length > MAX_FILES_PER_TICKET) return err("Diese Anfrage hat schon sehr viele Anhänge. Bitte ohne Anhang senden.", 400);
+  }
+  const { id, status } = await addMessage(t, { author: "customer", userId: null, authorName: name, body: text, via: "web" });
+  await saveFiles(t.id, id, parsed.files);
+  void notifyAdmins(t, text, false, parsed.files.length);
   return json({ ok: true, status, messages: await publicMessages((await getTicket(t.id))!) });
+}
+
+/** The person says "solved": a line in the history, status closed (stops the SLA clock). Writing again reopens it. */
+async function customerDone(t: Ticket): Promise<Response> {
+  if (t.status !== "closed") {
+    await addMessage(t, { author: "system", userId: null, authorName: "", body: "Vom Nutzer als erledigt markiert.", via: "web", status: "closed" });
+    if (t.source === "discord") void toDiscord(t, { close: true });
+  }
+  return json({ ok: true, status: "closed" satisfies Status, messages: await publicMessages(t) });
 }
 
 async function handleAdmin(req: Request, url: URL, user: User): Promise<Response> {

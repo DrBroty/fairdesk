@@ -1,10 +1,11 @@
-import { Check, FileText, Hash, Info, Loader2, Lock, Mail, Send } from "lucide-react";
-import { useRef, useState } from "react";
+import { Check, FileText, Hash, Loader2, Lock, Mail, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { longDate, shortDate } from "@/utils/date";
+import { loadDraft, saveDraft } from "@/utils/drafts";
 import { t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
+import { Attachments } from "./attachments";
 import { DynamicLabel, useDone } from "./knopf-effekte";
-import { SupportLogo } from "./logo";
 
 export interface Msg {
   id: string;
@@ -23,17 +24,17 @@ export interface MsgFile {
   size: number;
 }
 
-/** Anhänge unter einer Nachricht: Bilder als Vorschau, PDF als Knopf */
-function Files({ files, mine }: { files: MsgFile[]; mine: boolean }) {
+/** attachments below a message: images as previews, PDF as a button */
+function Files({ files, right }: { files: MsgFile[]; right: boolean }) {
   return (
-    <div className={cn("mt-2 flex flex-wrap items-start gap-2", mine && "justify-end")}>
+    <div className={cn("mt-2 flex flex-wrap items-start gap-2", right && "justify-end")}>
       {files.map((f) =>
         f.type.startsWith("image/") ? (
-          <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" title={f.name} className="block overflow-hidden rounded-xl border border-border bg-secondary">
-            <img src={f.url} alt={f.name} loading="lazy" className="h-28 w-auto max-w-[12rem] object-cover" />
+          <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" title={f.name} className="block overflow-hidden rounded-xl border border-control-border bg-secondary">
+            <img src={f.url} alt={f.name} loading="lazy" className="h-32 w-auto max-w-[14rem] object-cover" />
           </a>
         ) : (
-          <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" className="btn-secondary flex max-w-full items-center gap-2 rounded-xl px-3 py-2 text-[15px] font-medium">
+          <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" className="btn-outline flex max-w-full items-center gap-2 rounded-md px-3 py-2 font-medium">
             <FileText className="size-4 shrink-0" /> <span className="truncate">{f.name}</span>
           </a>
         ),
@@ -42,61 +43,46 @@ function Files({ files, mine }: { files: MsgFile[]; mine: boolean }) {
   );
 }
 
-/** Verlauf einer Anfrage. Kunde: eigene Nachrichten rechts. Support (admin): Kunde links, Support rechts. */
-export function Thread({ messages, admin, customerName }: { messages: Msg[]; admin?: boolean; customerName: string }) {
+/** The server stores system lines in German (tickets are shared by both languages) */
+const SYSTEM_EN: Record<string, string> = {
+  "Vom Nutzer als erledigt markiert.": "Marked as solved by the person.",
+  "Ticket in Discord geschlossen.": "Ticket closed in Discord.",
+  "Ticket in Discord wieder geöffnet.": "Ticket reopened in Discord.",
+};
+const systemText = (s: string) => t(s, SYSTEM_EN[s] ?? s);
+
+/** History of a request. The person is always on the left (lilac), support always on the right (green), for both sides. */
+export function Thread({ messages, team, personName }: { messages: Msg[]; team?: boolean; personName: string }) {
   return (
-    <ol className="space-y-4">
+    <ol className="space-y-5">
       {messages.map((m) => {
         if (m.author === "system")
           return (
-            <li key={m.id} className="flex justify-center px-2">
-              <p className="inline-flex max-w-full items-start gap-1.5 rounded-xl bg-secondary px-3 py-1.5 text-center text-[13px] font-medium text-muted-foreground" title={longDate(m.createdAt)}>
-                <Info className="mt-0.5 size-3.5 shrink-0" /> <span>{m.body}</span>
-              </p>
+            <li key={m.id} className="text-center text-[15px] text-muted-foreground" title={longDate(m.createdAt)}>
+              {systemText(m.body)} <span className="whitespace-nowrap">{shortDate(m.createdAt)}</span>
             </li>
           );
-        const mine = admin ? m.author !== "customer" : m.author === "customer";
+        const right = m.author !== "customer";
         const who =
-          m.author === "support"
-            ? admin ? `${t("Support", "Support")}${m.name ? ` · ${m.name}` : ""}` : "Support"
-            : m.author === "note"
-              ? `${t("Interne Notiz", "Internal note")} · ${m.name}`
-              : admin ? m.name || customerName : t("Du", "You");
+          m.author === "support" ? (team && m.name ? m.name : "Support") : m.author === "note" ? t(`Notiz von ${m.name}`, `Note by ${m.name}`) : team ? m.name || personName : t("Du", "You");
         return (
-          <li key={m.id} className={cn("flex gap-2.5", mine && "flex-row-reverse")}>
-            {m.author === "support" ? (
-              <SupportLogo className="mt-5 size-8 shrink-0" />
-            ) : m.author === "note" ? (
-              <span className="mt-5 grid size-8 shrink-0 place-items-center rounded-md bg-orange text-background"><Lock className="size-4" /></span>
-            ) : !admin ? null : (
-              <span className="mt-5 grid size-8 shrink-0 place-items-center rounded-md bg-fill text-sm font-semibold">{(who[0] ?? "?").toUpperCase()}</span>
-            )}
-            <div className={cn("min-w-0 max-w-[85%] sm:max-w-[75%]", mine && "text-right")}>
-              <p className="mb-1 flex flex-wrap items-center gap-x-1.5 px-1 text-xs text-muted-foreground" style={{ justifyContent: mine ? "flex-end" : undefined }}>
-                <span className="font-semibold text-foreground">{who}</span>
+          <li key={m.id} className={cn("flex flex-col", right ? "items-end pl-8 sm:pl-20" : "items-start pr-8 sm:pr-20")}>
+            <div
+              className={cn(
+                "max-w-full rounded-2xl px-4 py-3 sm:px-5",
+                m.author === "note" ? "rounded-br-[0.25rem] bg-orange-soft" : right ? "rounded-br-[0.25rem] bg-support-soft" : "rounded-bl-[0.25rem] bg-user-soft",
+              )}
+            >
+              <p className="mb-1 flex flex-wrap items-center gap-x-2 text-sm">
+                {m.author === "note" && <Lock className="size-3.5" aria-hidden />}
+                <span className="font-bold">{who}</span>
                 <span title={longDate(m.createdAt)}>{shortDate(m.createdAt)}</span>
-                {m.via === "mail" && (
-                  <span className="inline-flex items-center gap-0.5" title={t("per Mail", "by email")}>
-                    <Mail className="size-3" /> {t("Mail", "email")}
-                  </span>
-                )}
-                {m.via === "discord" && (
-                  <span className="inline-flex items-center gap-0.5" title="Discord">
-                    <Hash className="size-3" /> Discord
-                  </span>
-                )}
+                {m.via === "mail" && <span className="inline-flex items-center gap-1"><Mail className="size-3.5" /> {t("per Mail", "by email")}</span>}
+                {m.via === "discord" && <span className="inline-flex items-center gap-1"><Hash className="size-3.5" /> Discord</span>}
               </p>
-              <div
-                className={cn(
-                  "msg-body inline-block rounded-xl px-4 py-2.5 text-left text-[16px] leading-relaxed",
-                  m.author === "note" ? "border border-dashed border-orange bg-orange/10" : mine ? "bg-blue text-blue-foreground" : "bg-secondary",
-                  mine ? "rounded-tr-md" : "rounded-tl-md",
-                )}
-              >
-                {m.body}
-              </div>
-              {m.files && m.files.length > 0 && <Files files={m.files} mine={mine} />}
+              <div className="msg-body max-w-[65ch] text-[17px] leading-relaxed">{m.body}</div>
             </div>
+            {m.files && m.files.length > 0 && <Files files={m.files} right={right} />}
           </li>
         );
       })}
@@ -104,19 +90,40 @@ export function Thread({ messages, admin, customerName }: { messages: Msg[]; adm
   );
 }
 
-/** Antwort-Feld unter dem Verlauf */
+export interface ReplyTools {
+  text: string;
+  busy: boolean;
+  /** put text in at the cursor (canned replies) */
+  insert: (s: string) => void;
+  /** send like the main button, through another handler */
+  sendWith: (handler: (text: string) => Promise<boolean>) => Promise<void>;
+}
+
+/** Reply field below the history. Unsent text is kept per request (`draftKey`). */
 export function ReplyBox({
-  onSend, placeholder, children, sendLabel,
+  onSend, placeholder, tools, extra, sendLabel, draftKey, attach, tone = "support",
 }: {
-  onSend: (text: string) => Promise<boolean>;
+  onSend: (text: string, files: File[]) => Promise<boolean>;
   placeholder: string;
   sendLabel?: string;
-  /** weitere Knöpfe/Schalter neben „Senden“ */
-  children?: (text: string, clear: () => void, busy: boolean, setBusy: (b: boolean) => void, insert: (s: string) => void) => React.ReactNode;
+  draftKey: string;
+  /** show the attachment button */
+  attach?: boolean;
+  /** note = internal, colored like notes in the history */
+  tone?: "user" | "support" | "note";
+  /** buttons on the left */
+  tools?: (x: ReplyTools) => React.ReactNode;
+  /** buttons next to "Send" */
+  extra?: (x: ReplyTools) => React.ReactNode;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => loadDraft(draftKey, ""));
+  const [files, setFiles] = useState<File[]>([]);
   const area = useRef<HTMLTextAreaElement>(null);
-  /** Text an der Schreibmarke einfügen (Textbausteine) */
+  const [busy, setBusy] = useState(false);
+  const [sent, showSent] = useDone();
+
+  useEffect(() => saveDraft(draftKey, text), [draftKey, text]);
+
   function insert(snippet: string) {
     const el = area.current;
     const start = el?.selectionStart ?? text.length;
@@ -130,46 +137,54 @@ export function ReplyBox({
       el.setSelectionRange(pos, pos);
     });
   }
-  const [busy, setBusy] = useState(false);
-  const [sent, showSent] = useDone();
-  async function send() {
+  async function sendWith(handler: (text: string, files: File[]) => Promise<boolean>) {
     if (!text.trim() || busy) return;
     setBusy(true);
-    const ok = await onSend(text).catch(() => false);
+    const ok = await handler(text, files).catch(() => false);
     setBusy(false);
     if (ok) {
+      // right away, not through the effect: the view may be gone before it runs (next request opened meanwhile)
+      saveDraft(draftKey, null);
       setText("");
+      setFiles([]);
       showSent();
     }
   }
+  const x: ReplyTools = { text, busy, insert, sendWith };
+
   return (
-    <div className="rounded-xl border border-border bg-background p-2 focus-within:border-blue">
+    <div className={cn("rounded-2xl border-2 bg-background p-2 focus-within:border-foreground", tone === "note" ? "border-orange bg-orange-soft" : tone === "user" ? "rounded-bl-[0.25rem] border-user-strong" : "rounded-br-[0.25rem] border-support")}>
       <textarea
         ref={area}
+        id="reply"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void sendWith(onSend);
         }}
-        rows={4}
+        rows={3}
         maxLength={20000}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full resize-y bg-transparent px-2 py-1.5 text-[16px] leading-relaxed outline-none"
+        className="block max-h-[40dvh] min-h-20 w-full resize-none bg-transparent px-2.5 py-2 text-[17px] leading-relaxed outline-none [field-sizing:content]"
       />
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {children?.(text, () => setText(""), busy, setBusy, insert)}
-        <button
-          type="button"
-          onClick={() => void send()}
-          disabled={!text.trim() || busy}
-          className={cn("flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground disabled:opacity-50", sent && "disabled:opacity-100")}
-        >
-          <DynamicLabel state={busy ? "busy" : sent ? "sent" : "idle"}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : sent ? <Check className="size-4" /> : <Send className="size-4" />}
-            {busy ? t("Sendet …", "Sending …") : sent ? t("Gesendet", "Sent") : (sendLabel ?? t("Senden", "Send"))}
-          </DynamicLabel>
-        </button>
+      <div className="flex flex-wrap items-end gap-2 p-1">
+        {attach && <Attachments files={files} setFiles={setFiles} compact />}
+        {tools?.(x)}
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {extra?.(x)}
+          <button
+            type="button"
+            onClick={() => void sendWith(onSend)}
+            disabled={!text.trim() || busy}
+            className={cn("btn-tactile flex h-11 items-center rounded-md bg-support px-5 font-bold text-support-foreground disabled:opacity-50", sent && "disabled:opacity-100")}
+          >
+            <DynamicLabel state={busy ? "busy" : sent ? "sent" : "idle"}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : sent ? <Check className="size-4" /> : tone === "note" ? <Lock className="size-4" /> : <Send className="size-4" />}
+              {busy ? t("Sendet …", "Sending …") : sent ? t("Gesendet", "Sent") : (sendLabel ?? t("Senden", "Send"))}
+            </DynamicLabel>
+          </button>
+        </div>
       </div>
     </div>
   );
