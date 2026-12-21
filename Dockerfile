@@ -1,5 +1,5 @@
 # Fairdesk: build the web app + Bun server (API, help articles, requests)
-FROM oven/bun:1.4.5-alpine AS build
+FROM oven/bun:1.5.0-alpine AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/web/package.json apps/web/
@@ -11,7 +11,7 @@ ARG GIT_SHA=unknown
 ENV GIT_SHA=$GIT_SHA
 RUN bun run build
 
-FROM oven/bun:1.4.5-alpine
+FROM oven/bun:1.5.0-alpine
 WORKDIR /app
 COPY --from=build /app /app
 # ENV from the build stage does not carry over: without this /api/health shows "unknown"
