@@ -16,11 +16,11 @@ interface Data {
   messages: Msg[];
 }
 
-/** Eine Anfrage über den persönlichen Link aus der Mail: /anfrage#token (Token nur im #, landet nicht im Server-Log) */
+/** A request through the personal link from the mail: /anfrage#token (token only after the #, never in the server log) */
 export default function Request() {
   const { hash, search } = useLocation();
   const categories = useCategories();
-  // /anfragen/:id = angemeldeter Kunde, /anfrage#token = persönlicher Link
+  // /anfragen/:id = signed-in customer, /anfrage#token = personal link
   const { id } = useParams();
   const token = decodeURIComponent(hash.slice(1));
   const fresh = new URLSearchParams(search).get("neu");
@@ -43,7 +43,7 @@ export default function Request() {
   useEffect(() => {
     if (!token && !id) return setError(t("Link unvollständig.", "Link incomplete."));
     void load();
-    // neue Antworten: alle 30 s nachsehen, solange die Seite sichtbar ist
+    // new answers: check every 30 s while the page is visible
     const timer = setInterval(() => document.visibilityState === "visible" && void load(), 30_000);
     return () => clearInterval(timer);
   }, [load, token, id]);

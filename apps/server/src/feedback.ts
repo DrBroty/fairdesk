@@ -1,4 +1,4 @@
-// „Hat das geholfen?“ unter Hilfe-Artikeln. Ohne Anmeldung, ohne IP oder Cookie in der Datenbank.
+// "Did this help?" below help articles. No sign-in, no IP or cookie in the database.
 import { sql } from "./db";
 
 export const MAX_COMMENT = 500;
@@ -7,7 +7,7 @@ export async function saveFeedback(slug: string, lang: string, helpful: boolean,
   await sql`INSERT INTO support.feedback (slug, lang, helpful, comment) VALUES (${slug}, ${lang}, ${helpful}, ${comment.slice(0, MAX_COMMENT)})`;
 }
 
-/** Zahlen je Artikel (letzte 90 Tage) und die neuesten Hinweise „Was hat gefehlt?“ */
+/** counts per article (last 90 days) and the latest comments on "What was missing?" */
 export async function feedbackStats() {
   const perArticle = (await sql`
     SELECT slug, count(*) FILTER (WHERE helpful)::int AS yes, count(*) FILTER (WHERE NOT helpful)::int AS no

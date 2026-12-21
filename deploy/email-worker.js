@@ -10,7 +10,7 @@
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
-/** dmarc=pass und header.from aus dem Authentication-Results-Header, den Cloudflare ergänzt. Fehlt er: null. */
+/** dmarc=pass and header.from from the Authentication-Results header that Cloudflare adds. If missing: null. */
 export function parseAuth(headers) {
     const ar = headers.get("authentication-results");
     if (!ar) return null;
@@ -47,7 +47,7 @@ export default {
         }
         if (!res.ok) return fallback(`App antwortet ${res.status}`);
         const data = await res.json().catch(() => ({}));
-        // ignoriert (z. B. Absender nicht geprüft) oder Anhänge: Kopie an den Betreiber
+        // ignored (e.g. sender not verified) or attachments: copy to the operator
         if (data.keepCopy && env.FALLBACK_TO) await message.forward(env.FALLBACK_TO);
     },
 };

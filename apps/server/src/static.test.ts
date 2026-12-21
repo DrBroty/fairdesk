@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { pageHead, robotsTxt, sitemapXml } from "./static";
 
-// Suchmaschinen: nur Startseite + Hilfe-Artikel
+// Search engines: only the start page + help articles
 describe("Suchmaschinen", () => {
   test("Startseite und Artikel dürfen rein, mit eigenem Titel", async () => {
     expect((await pageHead("/")).index).toBe(true);

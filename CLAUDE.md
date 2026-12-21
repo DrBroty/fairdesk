@@ -6,7 +6,7 @@ Der Code ist öffentlich gedacht: **nie** echte Domains, Server-IPs, Namen, Adre
 ## Regeln
 
 - Mit dem Nutzer Deutsch, kurz, klare Fakten, beantwortbare Fragen. Keine Textwände.
-- README und `docs/` auf Englisch (international), `README.de.md` auf Deutsch. Commits und PRs auf Deutsch.
+- README und `docs/` auf Englisch (international), `README.de.md` auf Deutsch. Commits und PRs auf Deutsch. **Code-Kommentare auf Englisch.**
 - Alle App-Texte Deutsch + Englisch, auch das Team-Postfach: `t("Deutsch", "English")` (`utils/i18n.ts`). Fehlermeldungen der API: deutsch im Code, Englisch in `errors-en.ts` (Test prüft jede Meldung).
 - Eigene Arbeit selbst prüfen: `bun test`, `bun run typecheck`, `bun run build`, Diff lesen, UI im Handy- (320/390) und PC-Format ansehen (`node e2e/bilder.cjs`).
 - Nie direkt auf `main` pushen. Nichts öffentlich schalten ohne ausdrückliches Ja des Nutzers.

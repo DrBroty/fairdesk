@@ -47,7 +47,7 @@ function Toc({ toc, onPick }: { toc: TocEntry[]; onPick?: () => void }) {
 
 const VOTE_KEY = "support-feedback";
 
-/** Schon abgestimmt? (pro Gerät, damit niemand zweimal gefragt wird) */
+/** Already voted? (per device, so nobody is asked twice) */
 function votedFor(slug: string) {
   try {
     return (JSON.parse(localStorage.getItem(VOTE_KEY) ?? "[]") as string[]).includes(slug);
@@ -60,11 +60,11 @@ function rememberVote(slug: string) {
     const list = (JSON.parse(localStorage.getItem(VOTE_KEY) ?? "[]") as string[]).filter((s) => s !== slug);
     localStorage.setItem(VOTE_KEY, JSON.stringify([...list, slug].slice(-200)));
   } catch {
-    /* privates Fenster: dann eben nicht merken */
+    /* private window: then it is not remembered */
   }
 }
 
-/** „Hat das geholfen?“ unter dem Artikel. Bei Nein: kurz fragen, was gefehlt hat. */
+/** "Did this help?" below the article. On no: briefly ask what was missing. */
 function Helpful({ slug }: { slug: string }) {
   const [step, setStep] = useState<"ask" | "no" | "done">(() => (votedFor(slug) ? "done" : "ask"));
   const [comment, setComment] = useState("");
@@ -75,11 +75,11 @@ function Helpful({ slug }: { slug: string }) {
   }, [slug]);
 
   async function send(helpful: boolean) {
-    // optimistisch: „Danke“ sofort, die Stimme geht im Hintergrund raus
+    // optimistic: "Thanks" at once, the vote is sent in the background
     rememberVote(slug);
     setStep("done");
     await api(`/api/artikel/${encodeURIComponent(slug)}/feedback`, { json: { helpful, comment: helpful ? "" : comment, lang: LANG } }).catch(() => {
-      /* Feedback ist freiwillig: Fehler nicht groß melden */
+      /* feedback is voluntary: do not make a fuss about errors */
     });
   }
 
@@ -150,7 +150,7 @@ export default function ArticlePage() {
       .catch((e: ApiError) => setError(e.status === 404 ? t("Diesen Artikel gibt es nicht.", "This article doesn't exist.") : e.message));
   }, [slug]);
 
-  // zum Abschnitt springen (aus der Suche oder dem Inhaltsverzeichnis), kurz aufleuchten lassen
+  // jump to the section (from search or the table of contents) and highlight it briefly
   useEffect(() => {
     if (!article) return;
     if (!hash) {
@@ -165,7 +165,7 @@ export default function ArticlePage() {
     el.classList.add("jump-hit");
   }, [article, hash]);
 
-  // Links im Artikel auf andere Artikel: in der App bleiben (kein Neuladen)
+  // links in the article to other articles: stay in the app (no reload)
   function onClick(e: React.MouseEvent) {
     const a = (e.target as HTMLElement).closest("a");
     const href = a?.getAttribute("href");
@@ -213,7 +213,7 @@ export default function ArticlePage() {
                 </div>
               )}
 
-              {/* HTML vom eigenen Server (articles.ts): ohne rohes HTML aus dem Markdown, Links geprüft */}
+              {/* HTML from our own server (articles.ts): no raw HTML from the Markdown, links checked */}
               <div ref={body} onClick={onClick} className="article mt-7" dangerouslySetInnerHTML={{ __html: article.html }} />
 
               <Helpful slug={article.slug} />

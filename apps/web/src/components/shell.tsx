@@ -102,7 +102,7 @@ export function Footer() {
   );
 }
 
-/** Seite mit Kopf- und Fußzeile */
+/** page with header and footer */
 export function Shell({ children }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="flex min-h-full flex-col">

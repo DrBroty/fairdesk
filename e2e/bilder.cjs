@@ -1,4 +1,4 @@
-// Bilder zum Ansehen (320/390/PC, hell/dunkel) nach e2e/bilder/. Start: Server auf localhost:3390 (siehe CLAUDE.md)
+// Screenshots to look at (320/390/PC, light/dark) in e2e/bilder/. Start the server on localhost:3390 first (see CLAUDE.md)
 const { chromium } = require("playwright");
 const BASE = process.env.BASE || "http://localhost:3390";
 const KEY = process.env.SUPPORT_ADMIN_KEY || "k".repeat(40);

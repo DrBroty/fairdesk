@@ -3,28 +3,28 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "@/utils/i18n";
 import { HoldButton } from "./knopf-effekte";
 
-// Eigener Frage-Dialog statt Browser-confirm() (sieht überall gleich aus, DESIGN.md).
-// Handy: von unten (Drawer), ab sm: in der Mitte. Esc oder Klick daneben = Abbrechen.
+// Our own confirmation dialog instead of the browser's confirm() (looks the same everywhere, DESIGN.md).
+// Phone: from the bottom (drawer), from sm up: centred. Esc or a click outside = cancel.
 
 export interface AskOptions {
   title: string;
   text?: string;
   confirmLabel: string;
   cancelLabel?: string;
-  /** rot: löschen und Ähnliches, das nicht rückgängig geht */
+  /** red: deleting and anything else that cannot be undone */
   danger?: boolean;
 }
 
 type Offen = AskOptions & { resolve: (ok: boolean) => void };
 let zeigen: ((o: Offen) => void) | null = null;
 
-/** Frage stellen. true = bestätigt. Ohne ConfirmHost (z. B. Tests): Browser-confirm. */
+/** Ask a question. true = confirmed. Without ConfirmHost (e.g. tests): browser confirm. */
 export function ask(o: AskOptions): Promise<boolean> {
   if (!zeigen) return Promise.resolve(window.confirm([o.title, o.text].filter(Boolean).join("\n\n")));
   return new Promise((resolve) => zeigen!({ ...o, resolve }));
 }
 
-/** einmal in main.tsx */
+/** once in main.tsx */
 export function ConfirmHost() {
   const [offen, setOffen] = useState<Offen | null>(null);
   const abbrechen = useRef<HTMLButtonElement>(null);
@@ -45,14 +45,14 @@ export function ConfirmHost() {
   useEffect(() => {
     if (!offen) return;
     const vorher = document.activeElement as HTMLElement | null;
-    // bei „gefährlich“ steht der Fokus auf Abbrechen (Enter löscht nicht aus Versehen)
+    // for dangerous actions the focus is on Cancel (Enter does not delete by accident)
     (offen.danger ? abbrechen : ok).current?.focus();
     const taste = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         fertig(false);
       }
-      // Tab bleibt im Dialog
+      // Tab stays inside the dialog
       if (e.key === "Tab") {
         const a = abbrechen.current, b = ok.current;
         if (!a || !b) return;
@@ -96,7 +96,7 @@ export function ConfirmHost() {
             {offen.cancelLabel ?? t("Abbrechen", "Cancel")}
           </button>
           {offen.danger ? (
-            // Gefährlich = gedrückt halten (DESIGN.md → Knopf-Effekte)
+            // dangerous = press and hold (knopf-effekte.tsx)
             <HoldButton
               ref={ok}
               onConfirm={() => fertig(true)}

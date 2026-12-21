@@ -1,4 +1,4 @@
-/** Fairdesk-Zeichen (wie public/icon.svg): Sprechblase mit Häkchen */
+/** Fairdesk mark (like public/icon.svg): speech bubble with a check mark */
 export function SupportLogo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 512 512" fill="none" className={className} aria-hidden="true">

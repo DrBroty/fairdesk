@@ -11,7 +11,7 @@ import { localTickets } from "@/utils/local-tickets";
 
 interface Item { id: string; number: number; subject: string; status: Status; updatedAt: string }
 
-/** Angemeldet: alle Anfragen mit der eigenen Mail-Adresse. Sonst: Anfragen von diesem Gerät (persönlicher Link aus der Mail). */
+/** Signed in: all requests with your own mail address. Otherwise: requests from this device (personal link from the mail). */
 export default function Requests() {
   const { state } = useAuth();
   const local = localTickets();

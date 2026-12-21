@@ -20,7 +20,7 @@ describe("Discord-Hilfen", () => {
   });
 });
 
-// Ablauf mit echter Datenbank und falschem Discord (nimmt REST-Aufrufe entgegen)
+// Full flow with a real database and a fake Discord (accepts REST calls)
 describe("Discord-Tickets", () => {
   type Call = { method: string; path: string; body: any };
   const calls: Call[] = [];
@@ -60,7 +60,7 @@ describe("Discord-Tickets", () => {
     await bot.event({ t: "READY", d: { application: { id: "40000000000000001" } } });
     const panel = last((c) => c.method === "POST" && c.path === `/channels/${CHANNEL}/messages`);
     expect(panel?.body.components[0].components[0].custom_id).toBe("fairdesk:open");
-    // gemerkt: beim nächsten READY wird nur geprüft (GET schlägt hier fehl → neu posten)
+    // remembered: the next READY only checks (GET fails here → post again)
     const [row] = await db.sql`SELECT value FROM support.discord_state WHERE key = ${`panel:${CHANNEL}`}`;
     expect(row).toBeTruthy();
   });
@@ -126,7 +126,7 @@ describe("Discord-Tickets", () => {
     expect(posts[0]!.body.embeds[0].description).toBe("Ist behoben.");
     expect(posts[1]!.body.content).toContain("closed");
     expect(last((c) => c.method === "PATCH" && c.path === `/channels/${thread}`)?.body).toEqual({ archived: true, locked: true });
-    // Anfragen aus dem Web gehen nie nach Discord
+    // requests from the web never go to Discord
     expect(await mod.toDiscord({ ...t, source: "web" }, { text: "x" }, bot)).toBe(false);
   });
 
@@ -136,7 +136,7 @@ describe("Discord-Tickets", () => {
     await tickets.setStatus(id, "closed");
     await bot.event({ t: "THREAD_UPDATE", d: { id: thread, thread_metadata: { archived: false, locked: false } } });
     expect((await tickets.getTicket(id))!.status).toBe("open");
-    // nur archiviert (Inaktivität) = bleibt offen
+    // only archived (inactivity) = stays open
     await bot.event({ t: "THREAD_UPDATE", d: { id: thread, thread_metadata: { archived: true, locked: false } } });
     expect((await tickets.getTicket(id))!.status).toBe("open");
     await bot.event({ t: "THREAD_UPDATE", d: { id: thread, thread_metadata: { archived: true, locked: true } } });

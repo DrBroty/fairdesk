@@ -7,7 +7,7 @@ const SECURITY = {
   "referrer-policy": "no-referrer",
 };
 
-// Nur eigene Dateien. Keine fremden Bilder oder Skripte.
+// Only our own files. No third-party images or scripts.
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
@@ -24,8 +24,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const NOINDEX = "noindex, nofollow, noarchive, nosnippet";
 
 /**
- * Suchmaschinen: nur Startseite und Hilfe-Artikel. Anfragen, Postfach, Anmelden,
- * persönliche Links nie. Artikel bekommen Titel, Beschreibung und canonical schon im HTML.
+ * Search engines: only the start page and help articles. Never requests, inbox, sign-in or
+ * personal links. Articles get title, description and canonical right in the HTML.
  */
 export async function pageHead(pathname: string): Promise<{ index: boolean; title: string; description: string; canonical: string | null }> {
   const name = config.productName;
@@ -46,7 +46,7 @@ export async function sitemapXml() {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${esc(u)}</loc></url>`).join("\n")}\n</urlset>\n`;
 }
 
-/** Dateien der Web-App, sonst index.html (App-Routen wie /artikel/<name>) */
+/** files of the web app, otherwise index.html (app routes such as /artikel/<name>) */
 export async function serveStatic(url: URL): Promise<Response> {
   if (url.pathname === "/robots.txt") return new Response(robotsTxt(), { headers: { ...SECURITY, "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
   if (url.pathname === "/sitemap.xml") return new Response(await sitemapXml(), { headers: { ...SECURITY, "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });

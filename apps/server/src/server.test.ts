@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 
-// Ganzer Server gegen echte Postgres-Datenbank (lokal: TEST_DATABASE_URL, CI: Service "postgres").
-// Ausgehende Mails landen über MAIL_OUTBOX_URL in einem kleinen Fake-Server (nur außerhalb von Produktion).
+// The whole server against a real Postgres database (local: TEST_DATABASE_URL, CI: service "postgres").
+// Outgoing mail lands in a small fake server via MAIL_OUTBOX_URL (never in production).
 const DB = process.env.TEST_DATABASE_URL || "postgres://support:support@localhost:5432/supporttest";
 const SECRET = "s".repeat(40);
 const ADMIN_KEY = "k".repeat(40);
@@ -16,7 +16,7 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
 let fake: ReturnType<typeof Bun.serve>;
 let proc: ReturnType<typeof Bun.spawn>;
 const sent: { to: string; subject: string; text: string }[] = [];
-// Fake-OIDC-Anbieter: Code → Nutzer (Mail, geprüft?), PKCE wird wie beim echten Anbieter geprüft
+// Fake OIDC provider: code → user (mail, verified?), PKCE is checked like at a real provider
 const oidcUsers: Record<string, { email: string; email_verified: boolean }> = {
   "code-admin": { email: "Admin@Example.test", email_verified: true },
   "code-offen": { email: "admin@example.test", email_verified: false },
@@ -38,7 +38,7 @@ beforeAll(async () => {
         sent.push((await req.json()) as (typeof sent)[number]);
         return Response.json({ ok: true });
       }
-      // Statusseite (Uptime Kuma): ein Dienst ist ausgefallen
+      // status page (Uptime Kuma): one service is down
       if (url.pathname === "/api/status-page/test") {
         return Response.json({ incidents: [], publicGroupList: [{ name: "Acme", monitorList: [{ id: 1, name: "App" }, { id: 2, name: "Seite" }] }] });
       }
@@ -94,7 +94,7 @@ beforeAll(async () => {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) return;
     } catch {
-      /* startet noch */
+      /* still starting */
     }
     await Bun.sleep(100);
   }
@@ -106,7 +106,7 @@ afterAll(() => {
   fake?.stop(true);
 });
 
-// Antworten im Test locker typisiert (json() ist sonst unknown)
+// answers are loosely typed in tests (json() is unknown otherwise)
 type Res = Omit<Response, "json"> & { json(): Promise<any> };
 
 const call = (path: string, init: { method?: string; cookie?: string; json?: unknown; origin?: string | null } = {}) =>
@@ -122,14 +122,14 @@ const call = (path: string, init: { method?: string; cookie?: string; json?: unk
 
 const cookieOf = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith("support_session="))!.split(";")[0]!;
 
-/** Anmelden über den Notzugang (schnell, ohne Mail) → Cookie */
+/** sign in through the emergency access (fast, no mail) → cookie */
 async function login() {
   const res = await call("/api/auth/schluessel", { json: { key: ADMIN_KEY } });
   expect(res.status).toBe(200);
   return { cookie: cookieOf(res) };
 }
 
-/** Anmelde-Link anfordern, aus der Mail den Code holen, einlösen → Cookie */
+/** request a sign-in link, take the code from the mail, redeem it → cookie */
 async function loginPerLink() {
   const before = sent.length;
   expect((await call("/api/auth/link", { json: { email: ADMIN } })).status).toBe(200);
@@ -141,7 +141,7 @@ async function loginPerLink() {
   return { cookie: cookieOf(res), code };
 }
 
-/** Formular-Schein wie der Server (vor 10 s ausgestellt) */
+/** form token like the server's (issued 10 s ago) */
 function oldFormToken(ageMs = 10_000) {
   const ts = String(Date.now() - ageMs);
   return `${ts}.${new Bun.CryptoHasher("sha256", `support-form:${SECRET}`).update(ts).digest("base64url")}`;
@@ -179,7 +179,7 @@ describe("öffentlich", () => {
 describe("Admin-Anmeldung", () => {
   test("Link per Mail: nur für Admin-Adressen, einmal nutzbar", async () => {
     const before = sent.length;
-    // fremde Adresse: gleiche Antwort, aber keine Mail
+    // unknown address: same answer, but no mail
     expect((await call("/api/auth/link", { json: { email: "fremd@example.test" } })).status).toBe(200);
     await Bun.sleep(100);
     expect(sent.length).toBe(before);
@@ -188,12 +188,12 @@ describe("Admin-Anmeldung", () => {
     const { cookie, code } = await loginPerLink();
     const me = await (await call("/api/me", { cookie })).json();
     expect(me.user).toMatchObject({ username: "admin", email: ADMIN, admin: true });
-    // zweites Einlösen geht nicht
+    // redeeming a second time does not work
     expect((await call("/api/auth/redeem", { json: { code } })).status).toBe(401);
     expect((await call("/api/auth/redeem", { json: { code: "falsch" } })).status).toBe(401);
-    // ohne eigenen Origin nichts ändern
+    // no changes without our own Origin
     expect((await call("/api/auth/link", { json: { email: ADMIN }, origin: "https://boese.example" })).status).toBe(403);
-    // abmelden
+    // sign out
     await call("/api/auth/logout", { cookie, json: {} });
     expect((await (await call("/api/me", { cookie })).json()).user).toBeNull();
   });
@@ -228,7 +228,7 @@ describe("Problem melden ohne Konto", () => {
     expect(links.status).toBe(400);
     const fake2 = oldFormToken().replace(/.$/, (c) => (c === "A" ? "B" : "A"));
     expect((await call("/api/anfragen", { json: { ...form, email: "tim@example.com", form: fake2 } })).status).toBe(400);
-    // eigene Support-Adresse ist kein Absender
+    // our own support address is not a valid sender
     expect((await call("/api/anfragen", { json: { ...form, email: "support@example.com", form: oldFormToken() } })).status).toBe(400);
   });
 
@@ -252,7 +252,7 @@ describe("Problem melden ohne Konto", () => {
     const mailOut = sent.find((m) => m.to === "tim@example.com")!;
     expect(mailOut.subject).toContain(`[#${number}]`);
     expect(mailOut.text).toContain(`/anfrage#${access}`);
-    // eigener Text des Absenders steht NICHT in der Bestätigung (niemand kann über uns Text verschicken)
+    // the sender's own text is NOT in the confirmation (nobody can send text through us)
     expect(mailOut.text).not.toContain("Seit heute");
     await Bun.sleep(100);
     expect(sent.some((m) => m.to === ADMIN && m.subject.includes(`#${number}`))).toBe(true);
@@ -284,10 +284,10 @@ describe("Problem melden ohne Konto", () => {
     const one = await (await call("/api/meine/lesen", { cookie, json: { id: ticketId } })).json();
     expect(one.ticket.number).toBe(number);
     expect((await call("/api/meine/antworten", { cookie, json: { id: ticketId, body: "Danke, ich habe noch ein Foto." } })).status).toBe(200);
-    // Postfach bleibt zu
+    // the inbox stays closed
     expect((await call("/api/admin/anfragen", { cookie })).status).toBe(403);
     expect((await call("/api/admin/bausteine", { cookie })).status).toBe(403);
-    // andere Adresse (Admin) sieht diese Anfrage über „meine“ nicht
+    // another address (admin) does not see this request under "mine"
     const other = await call("/api/auth/schluessel", { json: { key: ADMIN_KEY } });
     expect((await call("/api/meine/lesen", { cookie: cookieOf(other), json: { id: ticketId } })).status).toBe(404);
   });
@@ -329,24 +329,24 @@ describe("Mails an support@", () => {
     ).json();
     expect(reply).toMatchObject({ action: "replied", number: n });
 
-    // ohne DMARC-Prüfung zählt nur ein passender Umschlag-Absender (gleiche Domain) …
+    // without a DMARC check only a matching envelope sender counts (same domain) …
     const spoofed = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "Ich tue nur so" }), SECRET, { from: "angreifer@boese.example" })).json();
     expect(spoofed).toMatchObject({ action: "ignored", reason: "Absender nicht geprüft (DMARC)" });
-    // … ein Reply-To auf die Kundin reicht nicht …
+    // … a Reply-To to the customer is not enough …
     const replyTo = await (
       await inbound(raw({ from: "fremd@gmx.de", subject: `Re: [#${n}] x`, body: "Mitlesen über Reply-To", headers: ["Reply-To: lena@gmx.de"] }), SECRET, { dmarc: "pass" })
     ).json();
     expect(replyTo.action).toBe("created");
     expect(replyTo.number).not.toBe(n);
-    // … DMARC fail / none / null wird verworfen, auch wenn der Umschlag passt
+    // … DMARC fail / none / null is discarded, even if the envelope matches
     for (const dmarc of ["fail", "none", null]) {
       const r2 = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "x" }), SECRET, { from: "lena@gmx.de", dmarc })).json();
       expect(r2.action).toBe("ignored");
     }
-    // zwei From-Zeilen, selbst mit pass: nein
+    // two From lines, even with pass: no
     const zwei = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "x", headers: ["From: angreifer@boese.example"] }), SECRET, { dmarc: "pass" })).json();
     expect(zwei.action).toBe("ignored");
-    // headerFrom passt nicht zur From-Adresse: nein
+    // headerFrom does not match the From address: no
     const anders = await (await inbound(raw({ from: "lena@gmx.de", subject: `Re: [#${n}] x`, body: "x" }), SECRET, { dmarc: "pass", headerFrom: "angreifer@boese.example" })).json();
     expect(anders.action).toBe("ignored");
 
@@ -363,7 +363,7 @@ describe("Mails an support@", () => {
     await call(`/api/admin/anfragen/${list.tickets[0].id}/antworten`, { cookie, json: { body: "Unter Urlaub." } });
     expect(sent.some((m) => m.to === "lena@gmx.de" && m.subject.includes(`[#${n}]`))).toBe(true);
 
-    // Spam löschen
+    // delete spam
     expect((await call(`/api/admin/anfragen/${list.tickets[0].id}`, { cookie, method: "DELETE" })).status).toBe(200);
     expect((await call(`/api/admin/anfragen/${list.tickets[0].id}`, { cookie })).status).toBe(404);
   });
@@ -453,7 +453,7 @@ describe("Störungs-Banner", () => {
 
 describe("Erinnerung", () => {
   test("offene Anfrage ohne Antwort seit 2 Tagen → eine Sammel-Mail, nicht doppelt", async () => {
-    // eigener Prozess: config liest die Umgebung beim ersten Import
+    // separate process: config reads the environment on first import
     const remindOnce = async (hours: number) => {
       const p = Bun.spawn(["bun", "-e", `const { remindOnce } = await import("./src/reminders"); console.log(await remindOnce(${hours})); process.exit(0)`], {
         cwd: `${import.meta.dir}/..`,
@@ -528,7 +528,7 @@ describe("SLA", () => {
     await db`UPDATE support.tickets SET created_at = now() - interval '7 hours' WHERE id = ${a.id}`;
     expect((await detail(a.id, cookie)).sla).toMatchObject({ first: { state: "soon" }, resolve: { state: "ok" } });
 
-    // Kunden sehen weder Priorität noch Fristen, und können sie nicht mitschicken
+    // customers see neither priority nor deadlines, and cannot send them
     const own = await call("/api/anfragen", { json: { subject: "Will dringend", body: "Text mit genug Zeichen.", category: "frage", email: "sla3@example.com", priority: "urgent", form: oldFormToken() } });
     const { id: c, access } = await own.json();
     const seen = JSON.stringify(await (await call("/api/anfrage/lesen", { json: { token: access } })).json());
@@ -542,7 +542,7 @@ describe("SLA", () => {
     expect(sent.slice(before).map((m) => m.subject)).toEqual([`Frist läuft bald ab: [#${a.number}] Bald fällig (Erste Antwort)`]);
     expect(await slaOnce()).toBe(0);
 
-    // dringend: 1 h für die erste Antwort, 7 h sind um → abgelaufen und oben in der Liste
+    // urgent: 1 h for the first answer, 7 h have passed → overdue and at the top of the list
     expect((await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { priority: "quatsch" } })).status).toBe(200);
     expect((await detail(a.id, cookie)).priority).toBe("normal");
     await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { priority: "urgent" } });
@@ -550,23 +550,23 @@ describe("SLA", () => {
     expect(list[0]).toMatchObject({ id: a.id, priority: "urgent", due: { kind: "first", state: "over" } });
     expect(list.find((x: { id: string }) => x.id === b.id).due).toMatchObject({ kind: "first", state: "ok" });
     before = sent.length;
-    expect(await slaOnce()).toBe(2); // erste Antwort vorbei, Lösung im letzten Viertel
+    expect(await slaOnce()).toBe(2); // first answer overdue, resolution in its last quarter
     expect(sent.slice(before).map((m) => m.subject)).toEqual([`Frist abgelaufen: [#${a.number}] Bald fällig (Erste Antwort)`]);
 
-    // Antwort hält die Uhr an, Kunde schreibt wieder → sie läuft weiter
+    // an answer stops the clock, the customer writes again → it continues
     await call(`/api/admin/anfragen/${a.id}/antworten`, { cookie, json: { body: "Wir schauen." } });
     expect((await detail(a.id, cookie)).sla).toMatchObject({ first: { state: "missed" }, resolve: { state: "paused", dueAt: null } });
     await db`UPDATE support.tickets SET created_at = now() - interval '27 hours', first_reply_at = now() - interval '20 hours', paused_at = now() - interval '20 hours' WHERE id = ${a.id}`;
     await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { status: "open" } });
-    // 7 h gelaufen, 20 h Pause, Frist 8 h → in 1 h
+    // ran 7 h, paused 20 h, deadline 8 h → due in 1 h
     const d = await detail(a.id, cookie);
     expect(d.sla.resolve.state).toBe("soon");
     expect(Math.abs(new Date(d.sla.resolve.dueAt).getTime() - Date.now() - 3_600_000)).toBeLessThan(5_000);
 
-    // schließen: erledigt, und keine Mail mehr
+    // closing: done, and no more mail
     await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { status: "closed" } });
     expect((await detail(a.id, cookie)).sla.resolve.state).toBe("met");
-    // ohne Frist (niedrig) kommt nichts
+    // without a deadline (low) nothing is sent
     await call(`/api/admin/anfragen/${b.id}`, { cookie, method: "PATCH", json: { priority: "low" } });
     expect((await detail(b.id, cookie)).sla).toEqual({ first: null, resolve: null });
     expect(await slaOnce()).toBe(0);
@@ -597,7 +597,7 @@ describe("Verschlüsselung in der Datenbank", () => {
     expect(f.name).not.toContain("geheimes-foto");
     expect(Buffer.from(f.data).includes(PNG)).toBe(false);
     await sql.close();
-    // Support sieht alles im Klartext, Suche geht trotzdem
+    // support sees everything in plaintext, search still works
     const { cookie } = await login();
     const list = await (await call("/api/admin/anfragen?q=mustermann", { cookie })).json();
     const hit = list.tickets.find((x: { id: string }) => x.id === id);
@@ -617,7 +617,7 @@ describe("Verschlüsselung in der Datenbank", () => {
     await sql`INSERT INTO support.tickets (id, email, name, subject, category, source, meta) VALUES (${id}, 'Alt@Example.com', 'Alt Kunde', 'Alter Betreff', 'anderes', 'web', '{}')`;
     await sql`INSERT INTO support.messages (id, ticket_id, author, author_name, body, via) VALUES (${mid}, ${id}, 'customer', 'Alt Kunde', 'Alter Text', 'web')`;
     const { cookie } = await login();
-    // vor der Umstellung: Klartext (enc_v 0) wird schon richtig angezeigt
+    // before the switch: plaintext (enc_v 0) is already displayed correctly
     expect((await (await call(`/api/admin/anfragen/${id}`, { cookie })).json()).ticket.subject).toBe("Alter Betreff");
     const p = Bun.spawn(["bun", "-e", `const { encryptExisting } = await import("./src/datamigrate"); console.log(JSON.stringify(await encryptExisting())); process.exit(0)`], {
       cwd: `${import.meta.dir}/..`,
@@ -639,12 +639,12 @@ describe("Verschlüsselung in der Datenbank", () => {
     const view = await (await call(`/api/admin/anfragen/${id}`, { cookie })).json();
     expect(view.ticket).toMatchObject({ subject: "Alter Betreff", email: "alt@example.com", name: "Alt Kunde" });
     expect(view.messages[0].body).toBe("Alter Text");
-    // Kunden-Anmeldung findet die Anfrage über den Blind-Index
+    // customer sign-in finds the request through the blind index
     const before = sent.length;
     await call("/api/auth/link", { json: { email: "alt@example.com" } });
     await Bun.sleep(100);
     expect(sent.slice(before).some((x) => x.to === "alt@example.com")).toBe(true);
-    // zweiter Lauf tut nichts
+    // a second run does nothing
     const p2 = Bun.spawn(["bun", "-e", `const { encryptExisting } = await import("./src/datamigrate"); const r = await encryptExisting(); console.log(r.tickets + r.messages + r.files); process.exit(0)`], {
       cwd: `${import.meta.dir}/..`,
       env: { ...process.env, DATABASE_URL: DB, NODE_ENV: "test", DATA_KEY: KEY, DATA_INDEX_KEY: KEY2 },
@@ -658,7 +658,7 @@ describe("Anmelden mit Google, GitHub, OIDC", () => {
   const go = (path: string, cookie?: string) => fetch(`${BASE}${path}`, { redirect: "manual", headers: cookie ? { cookie } : {} });
   const loc = (r: Response) => r.headers.get("location") ?? "";
 
-  /** Start → Weiterleitung zum Anbieter: state + Cookie zurück */
+  /** start → redirect to the provider: returns state + cookie */
   async function start() {
     const r = await go("/api/auth/oauth/oidc/start");
     expect(r.status).toBe(302);
@@ -690,7 +690,7 @@ describe("Anmelden mit Google, GitHub, OIDC", () => {
     expect(loc(r)).toBe("/admin");
     const me = await (await call("/api/me", { cookie: cookieOf(r) })).json();
     expect(me.user).toMatchObject({ email: ADMIN, admin: true });
-    // state-Cookie wird gelöscht, gleicher Ablauf zweimal geht nicht (Anbieter-Code ist dann auch verbraucht)
+    // the state cookie is deleted, the same flow does not work twice (the provider's code is used up too)
     expect(r.headers.getSetCookie().some((c) => c.startsWith("support_oauth=;") && c.includes("Max-Age=0"))).toBe(true);
   });
 
@@ -699,7 +699,7 @@ describe("Anmelden mit Google, GitHub, OIDC", () => {
     expect(loc(await go("/api/auth/oauth/oidc/callback?code=code-admin&state=falsch", cookie))).toBe("/anmelden#fehler=ungueltig");
     const { state } = await start();
     expect(loc(await go(`/api/auth/oauth/oidc/callback?code=code-admin&state=${state}`))).toBe("/anmelden#fehler=ungueltig");
-    // Cookie von einem anderen Anbieter zählt nicht
+    // a cookie from another provider does not count
     const s2 = await start();
     expect(loc(await go(`/api/auth/oauth/google/callback?code=code-admin&state=${s2.state}`, s2.cookie))).toBe("/anmelden#fehler=ungueltig");
   });
@@ -740,20 +740,20 @@ describe("Kategorien", () => {
     expect((await call("/api/admin/kategorien", { cookie, json: { de: "  " } })).status).toBe(400);
     const neu = await (await call("/api/admin/kategorien", { cookie, json: { de: "Lieferung & Versand", en: "" } })).json();
     expect(neu).toMatchObject({ id: "lieferung-versand", de: "Lieferung & Versand", en: "Lieferung & Versand", active: true });
-    // gleicher Name: eigene Kennung
+    // same name: gets its own ID
     expect((await (await call("/api/admin/kategorien", { cookie, json: { de: "Lieferung & Versand" } })).json()).id).toBe("lieferung-versand-2");
     expect((await call("/api/admin/kategorien", { cookie, json: { id: "lieferung-versand", de: "Lieferung", en: "Delivery" } })).status).toBe(200);
 
     let all = await (await call("/api/admin/kategorien", { cookie })).json();
     const ids: string[] = all.map((c: any) => c.id);
     expect(ids.at(-1)).toBe("lieferung-versand-2");
-    // Reihenfolge: neue nach vorn
+    // order: new one to the front
     const order = ["lieferung-versand", ...ids.filter((x) => x !== "lieferung-versand")];
     expect((await call("/api/admin/kategorien/reihenfolge", { cookie, json: { ids: order.slice(1) } })).status).toBe(400);
     expect((await call("/api/admin/kategorien/reihenfolge", { cookie, json: { ids: order } })).status).toBe(200);
     expect((await (await call("/api/kategorien")).json())[0]).toMatchObject({ id: "lieferung-versand", en: "Delivery" });
 
-    // "anderes" bleibt immer sichtbar
+    // "anderes" always stays visible
     expect((await call("/api/admin/kategorien/anderes", { cookie, method: "PATCH", json: { active: false } })).status).toBe(400);
     expect((await call("/api/admin/kategorien/gibtsnicht", { cookie, method: "PATCH", json: { active: false } })).status).toBe(400);
     expect((await call("/api/admin/kategorien/idee", { cookie, method: "PATCH", json: { active: false } })).status).toBe(200);
@@ -773,7 +773,7 @@ describe("Kategorien", () => {
     expect((await mk("idee", "kat2@example.com")).category).toBe("anderes");
     const t = await mk("<script>", "kat3@example.com");
     expect(t.category).toBe("anderes");
-    // Postfach darf auch eine ausgeblendete Kategorie setzen, aber keine erfundene
+    // the inbox may also set a hidden category, but not an invented one
     await call(`/api/admin/anfragen/${t.id}`, { cookie, method: "PATCH", json: { category: "idee" } });
     expect((await (await call(`/api/admin/anfragen/${t.id}`, { cookie })).json()).ticket.category).toBe("idee");
     await call(`/api/admin/anfragen/${t.id}`, { cookie, method: "PATCH", json: { category: "erfunden" } });
@@ -782,7 +782,7 @@ describe("Kategorien", () => {
 });
 
 describe("Team und Rollen", () => {
-  /** Anmelde-Link für eine beliebige Team-Adresse → Cookie */
+  /** sign-in link for any team address → cookie */
   async function loginAs(email: string) {
     const before = sent.length;
     expect((await call("/api/auth/link", { json: { email } })).status).toBe(200);
@@ -864,7 +864,7 @@ describe("Team und Rollen", () => {
     expect((await call("/api/admin/team/entfernen", { cookie, json: { email: "agent@example.test" } })).status).toBe(200);
     expect((await call("/api/admin/anfragen", { cookie: c })).status).toBe(401);
     expect(await loginAs("agent@example.test")).toBeNull();
-    // wieder aufgenommen: die alte Sitzung lebt nicht wieder auf
+    // added again: the old session does not come back to life
     await call("/api/admin/team", { cookie, json: { email: "agent@example.test", role: "agent" } });
     expect((await call("/api/admin/anfragen", { cookie: c })).status).toBe(401);
   });

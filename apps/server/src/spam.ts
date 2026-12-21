@@ -1,9 +1,9 @@
-// Spam-Schutz für „Problem melden“ ohne Anmeldung. Ohne fremden Dienst (kein Captcha, Nutzer-Regel Datenschutz):
-// 1. Formular-Schein: der Server stellt beim Öffnen einen signierten Zeitstempel aus. Abschicken frühestens
-//    nach MIN_FILL_MS (Bots füllen sofort aus) und höchstens nach MAX_FORM_AGE_MS.
-// 2. Honigtopf-Feld "website": für Menschen unsichtbar, Bots füllen es aus.
-// 3. Grenzen je IP und je Mail-Adresse (in diesem Prozess, reicht für einen Server).
-// 4. Links: mehr als MAX_LINKS Links im Text ohne Anmeldung = Spam.
+// Spam protection for "Report a problem" without sign-in. No third-party service (no captcha, for privacy):
+// 1. Form token: the server issues a signed timestamp when the form opens. Submitting works after MIN_FILL_MS
+//    at the earliest (bots fill in instantly) and MAX_FORM_AGE_MS at the latest.
+// 2. Honeypot field "website": invisible to people, bots fill it in.
+// 3. Limits per IP and per mail address (in this process, enough for one server).
+// 4. Links: more than MAX_LINKS links in the text without sign-in = spam.
 import { config } from "./config";
 import { safeEqual } from "./crypto";
 
@@ -25,7 +25,7 @@ export function newFormToken(now = Date.now()) {
   return `${ts}.${sign(ts)}`;
 }
 
-/** null = in Ordnung, sonst ein Grund (nur fürs Log) */
+/** null = fine, otherwise a reason (only for the log) */
 export function checkFormToken(token: unknown, now = Date.now()): string | null {
   if (typeof token !== "string" || token.length > 200) return "kein Schein";
   const [ts, mac] = token.split(".");
@@ -39,7 +39,7 @@ export function checkFormToken(token: unknown, now = Date.now()): string | null 
 
 export const countLinks = (text: string) => (text.match(/https?:\/\/|www\./gi) ?? []).length;
 
-/** Zähler mit Zeitfenster (gleitend), z. B. 5 Anfragen je IP und Stunde */
+/** counter with a sliding time window, e.g. 5 requests per IP and hour */
 export class Limiter {
   private hits = new Map<string, number[]>();
   constructor(
@@ -47,7 +47,7 @@ export class Limiter {
     private windowMs: number,
   ) {}
 
-  /** true = erlaubt (und gezählt) */
+  /** true = allowed (and counted) */
   take(id: string, now = Date.now()): boolean {
     const list = (this.hits.get(id) ?? []).filter((t) => now - t < this.windowMs);
     if (list.length >= this.max) {
@@ -56,7 +56,7 @@ export class Limiter {
     }
     list.push(now);
     this.hits.set(id, list);
-    // ab und zu aufräumen, damit die Liste nicht endlos wächst
+    // clean up now and then so the list does not grow forever
     if (this.hits.size > 5000) {
       for (const [k, v] of this.hits) if (!v.some((t) => now - t < this.windowMs)) this.hits.delete(k);
     }
@@ -64,7 +64,7 @@ export class Limiter {
   }
 }
 
-/** IP des Browsers. Caddy setzt X-Forwarded-For selbst (fremde Werte von außen ersetzt es). */
+/** IP of the browser. The reverse proxy must set X-Forwarded-For itself (replacing values from outside). */
 export function clientIp(req: Request, direct: string | null) {
   if (config.prod) {
     const xff = req.headers.get("x-forwarded-for");

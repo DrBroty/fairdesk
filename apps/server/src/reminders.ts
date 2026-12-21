@@ -1,5 +1,5 @@
-// Erinnerung: Anfragen, die seit SUPPORT_REMIND_HOURS (Standard 48) offen sind und auf den Support warten,
-// kommen als eine Sammel-Mail ins Mail-Adressen der Admins. Danach frühestens wieder nach derselben Zeit. 0 = aus.
+// Reminder: requests that have been open for SUPPORT_REMIND_HOURS (default 48) and wait for support
+// are sent to the team as one mail. The next one comes after the same time at the earliest. 0 = off.
 import { config } from "./config";
 import { sql } from "./db";
 import { decryptField } from "./datacrypt";
@@ -17,7 +17,7 @@ export async function dueTickets(hours: number) {
 
 const days = (d: Date) => Math.max(1, Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000));
 
-/** einmal prüfen und ggf. erinnern. Gibt die Zahl der erinnerten Anfragen zurück. Wirft nie. */
+/** Check once and remind if needed. Returns the number of requests in the reminder. Never throws. */
 export async function remindOnce(hours = config.remindHours): Promise<number> {
   if (!(hours > 0)) return 0;
   try {
@@ -37,7 +37,7 @@ export async function remindOnce(hours = config.remindHours): Promise<number> {
 
 export function startReminders() {
   if (!(config.remindHours > 0)) return;
-  // kurz nach dem Start, dann alle 30 Minuten
+  // shortly after startup, then every 30 minutes
   setTimeout(() => void remindOnce(), 60_000);
   setInterval(() => void remindOnce(), 30 * 60 * 1000);
 }

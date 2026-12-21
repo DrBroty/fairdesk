@@ -1,20 +1,20 @@
-// Dauerverbindung zu Discord (Gateway, WebSocket): Ereignisse wie neue Nachrichten, Thread-Änderungen und
-// Knöpfe/Formulare (INTERACTION_CREATE, solange im Developer Portal keine Interactions-URL eingetragen ist).
-// Doku: https://discord.com/developers/docs/events/gateway
+// Permanent connection to Discord (gateway, WebSocket): events such as new messages, thread changes and
+// buttons/forms (INTERACTION_CREATE, as long as no interactions URL is set in the Developer Portal).
+// Docs: https://discord.com/developers/docs/events/gateway
 
-/** Intents: welche Ereignisse wir wollen */
+/** intents: which events we want */
 export const INTENTS = {
 	GUILDS: 1 << 0,
-	/** privilegiert: im Developer Portal „Server Members Intent“ einschalten */
+	/** privileged: turn on "Server Members Intent" in the Developer Portal */
 	GUILD_MEMBERS: 1 << 1,
-	/** Bann-Ereignisse (für das Log) */
+	/** ban events (for a log) */
 	GUILD_MODERATION: 1 << 2,
 	GUILD_MESSAGES: 1 << 9,
-	/** privilegiert: „Message Content Intent“ (Log gelöschter/bearbeiteter Nachrichten, Spam-Schutz) */
+	/** privileged: "Message Content Intent" (needed to read message texts) */
 	MESSAGE_CONTENT: 1 << 15,
 };
 
-/** Fehler-Codes beim Schließen, bei denen ein neuer Versuch nichts bringt */
+/** close codes where another attempt is pointless */
 const ENDGUELTIG: Record<number, string> = {
 	4004: "Bot-Token falsch (DISCORD_BOT_TOKEN)",
 	4010: "ungültiger Shard",
@@ -28,7 +28,7 @@ const ENDGUELTIG: Record<number, string> = {
 export type Ereignis = { t: string; d: unknown };
 type Paket = { op: number; d?: unknown; s?: number | null; t?: string | null };
 
-/** kleinster Teil von WebSocket, den wir brauchen (für Tests austauschbar) */
+/** the smallest part of WebSocket we need (replaceable in tests) */
 export type Socket = {
 	send(daten: string): void;
 	close(code?: number): void;
@@ -42,13 +42,13 @@ export type GatewayOptionen = {
 	token: string;
 	intents: number;
 	beiEreignis: (e: Ereignis) => void | Promise<void>;
-	/** Standard: echter WebSocket */
+	/** default: real WebSocket */
 	oeffne?: (url: string) => Socket;
-	/** Basis-URL (Standard wss://gateway.discord.gg) */
+	/** base URL (default wss://gateway.discord.gg) */
 	url?: string;
 	log?: (text: string) => void;
-	/** Wartezeit vor neuem Versuch (ms), für Tests klein */
-	warte?: (versuch: number) => number;	/** Status und Aktivität beim Anmelden (aus den Einstellungen) */
+	/** wait before a new attempt (ms), small in tests */
+	warte?: (versuch: number) => number;	/** status and activity when identifying (from the settings) */
 	praesenz?: () => unknown;
 };
 
@@ -61,7 +61,7 @@ export class Gateway {
 	private ackOffen = false;
 	private versuch = 0;
 	private gestoppt = false;
-	/** true, sobald READY oder RESUMED kam (für /health) */
+	/** true once READY or RESUMED has arrived (for /health) */
 	verbunden = false;
 
 	constructor(private o: GatewayOptionen) {}
@@ -78,7 +78,7 @@ export class Gateway {
 		this.ws = null;
 	}
 
-	/** Status und Aktivität sofort ändern. Ohne Verbindung: kommt beim nächsten Anmelden mit. */
+	/** Change status and activity immediately. Without a connection it is sent with the next identify. */
 	praesenzSetzen(p: unknown) {
 		if (!this.ws || !this.verbunden) return false;
 		this.senden({ op: 3, d: p });
@@ -122,14 +122,14 @@ export class Gateway {
 				this.gestoppt = true;
 				return;
 			}
-			// 4007 (falsche Seq) / 4009 (Zeit abgelaufen): neu anmelden statt fortsetzen
+			// 4007 (invalid seq) / 4009 (session timed out): identify again instead of resuming
 			const nochmal = ![4007, 4009].includes(ev.code) && !!this.sessionId;
 			if (!nochmal) this.sitzungVergessen();
 			this.log(`getrennt (${ev.code}), neuer Versuch`);
 			this.neuerVersuch(nochmal);
 		};
 		ws.onerror = () => {
-			/* onclose folgt */
+			/* onclose follows */
 		};
 	}
 
@@ -168,13 +168,13 @@ export class Gateway {
 		if (typeof p.s === "number") this.seq = p.s;
 		switch (p.op) {
 			case 10: {
-				// Hello: Takt starten, dann anmelden oder fortsetzen
+				// Hello: start the heartbeat, then identify or resume
 				const intervall = (p.d as { heartbeat_interval: number })
 					.heartbeat_interval;
 				this.ackOffen = false;
 				this.takt = setInterval(() => {
 					if (this.ackOffen) {
-						// keine Antwort auf den letzten Herzschlag: Verbindung ist tot
+						// no answer to the last heartbeat: the connection is dead
 						this.log("kein Herzschlag-Echo, verbinde neu");
 						this.ws?.close(4900);
 						return;
@@ -215,11 +215,11 @@ export class Gateway {
 				this.herzschlag();
 				break;
 			case 7:
-				// Discord bittet um neue Verbindung
+				// Discord asks for a new connection
 				this.ws?.close(4901);
 				break;
 			case 9: {
-				// Sitzung ungültig. d = true: fortsetzen geht noch
+				// Session invalid. d = true: resuming still works
 				if (!p.d) this.sitzungVergessen();
 				this.ws?.close(4902);
 				break;
@@ -236,7 +236,7 @@ export class Gateway {
 					this.verbunden = true;
 					this.versuch = 0;
 					this.log("fortgesetzt");
-					// Änderung während der Trennung nachreichen
+					// send changes made while disconnected
 					if (this.o.praesenz) this.senden({ op: 3, d: this.o.praesenz() });
 				}
 				if (p.t) {

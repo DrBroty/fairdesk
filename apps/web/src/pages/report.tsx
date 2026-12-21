@@ -22,7 +22,7 @@ function sizeLabel(n: number) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace(".", LANG === "de" ? "," : ".")} MB`;
 }
 
-/** Datei → Base64 (ohne „data:…;base64,“) */
+/** file → base64 (without "data:…;base64,") */
 function toBase64(file: File) {
   return new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -32,7 +32,7 @@ function toBase64(file: File) {
   });
 }
 
-/** Woher jemand kommt: ?app=mail&build=abc1234 (z. B. aus „Hilfe“ in der eigenen App) */
+/** Where someone comes from: ?app=mail&build=abc1234 (e.g. from "Help" in your own app) */
 function fromParams(search: string) {
   const p = new URLSearchParams(search);
   const clean = (v: string | null, max: number) => (v ? v.replace(/[^\w.:/#?=&-]/g, "").slice(0, max) : undefined);
@@ -46,14 +46,14 @@ export default function Report() {
   const params = new URLSearchParams(location.search);
 
   const categories = useCategories().filter((c) => c.active);
-  // ?thema=<kennung> wählt vor (zählt nur, wenn es die Kategorie gibt)
+  // ?thema=<id> preselects (only counts if the category exists)
   const [category, setCategory] = useState<string>(() => params.get("thema") ?? "");
   const chosen = categories.some((c) => c.id === category) ? category : "";
   const [subject, setSubject] = useState(presetSubject);
   const [body, setBody] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [website, setWebsite] = useState(""); // Honigtopf
+  const [website, setWebsite] = useState(""); // honeypot
   const [form, setForm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,11 +109,11 @@ export default function Report() {
         navigate(`/anfrage?neu=${r.mailed ? "1" : "0"}#${r.access}`, { replace: true });
         return;
       }
-      // Honigtopf: tut so, als ob
+      // honeypot: pretend it worked
       navigate("/", { replace: true });
     } catch (err) {
       setError((err as Error).message);
-      // Schein könnte abgelaufen sein: neuen holen
+      // the token may have expired: get a new one
       api<{ token: string }>("/api/formular").then((x) => setForm(x.token)).catch(() => {});
     } finally {
       setBusy(false);
@@ -218,7 +218,7 @@ export default function Report() {
               </label>
               <input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} />
             </div>
-            {/* Honigtopf: für Menschen unsichtbar, Bots füllen es aus */}
+            {/* honeypot: invisible to people, bots fill it in */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
               <label htmlFor="website">Website</label>
               <input id="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />

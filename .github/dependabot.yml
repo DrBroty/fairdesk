@@ -1,5 +1,5 @@
-# Automatische Paket-Updates.
-# Einmal pro Woche ein gebündelter PR je Bereich, große Versionssprünge (major) einzeln.
+# Automatic dependency updates.
+# One grouped PR per area each week, major versions one by one.
 version: 2
 updates:
   - package-ecosystem: "bun"

@@ -39,7 +39,7 @@ export function useArticles() {
 
 export const hitHref = (h: { slug: string; anchor: string | null }) => `/artikel/${h.slug}${h.anchor ? `#${h.anchor}` : ""}`;
 
-/** Suche über alle Artikel, Ergebnisse direkt beim Tippen */
+/** search across all articles, results while typing */
 export function useSearch(query: string) {
   const [hits, setHits] = useState<Hit[] | null>(null);
   useEffect(() => {

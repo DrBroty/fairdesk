@@ -14,7 +14,7 @@ import { LANG, t } from "@/utils/i18n";
 import { dueText, PRIORITIES, type NextDue, type Priority, type TicketSla } from "@/utils/sla";
 import { cn } from "@/utils/tw";
 
-// Support-Postfach (nur SUPPORT_ADMINS). Deutsch + Englisch wie der Rest der Seite (t()).
+// Support inbox (team only, roles: team.ts on the server). German + English like the rest of the site (t()).
 
 interface Row {
   id: string;
@@ -29,7 +29,7 @@ interface Row {
   preview: string | null;
   updatedAt: string;
   priority: Priority;
-  /** nächste laufende Frist, null = keine (oder SLA aus) */
+  /** next running deadline, null = none (or SLA off) */
   due: NextDue | null;
 }
 
@@ -65,13 +65,13 @@ interface Snippet {
   body: string;
 }
 
-/** Vorname für {name} in Textbausteinen (ohne Namen: leer, dann bleibt „Hallo ,“ nicht stehen) */
+/** first name for {name} in canned replies (without a name: empty, so no "Hi ," is left over) */
 export function fillSnippet(body: string, name: string) {
   const first = name.trim().split(/\s+/)[0] ?? "";
   return first ? body.replaceAll("{name}", first) : body.replace(/[ \t]*\{name\}/g, "");
 }
 
-/** Knopf „Textbaustein“ im Antwort-Feld: Liste aufklappen, Klick fügt den Text ein */
+/** "Snippet" button in the answer box: opens a list, a click inserts the text */
 function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => void }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Snippet[] | null>(null);
@@ -133,7 +133,7 @@ function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => vo
   );
 }
 
-/** Kleine Leiste über der Liste. Einstellungen sieht nur, wer sie ändern darf (Admin). */
+/** Small bar above the list. Only those who may change settings (admins) see them. */
 export function AdminTools() {
   const admin = useMaybeUser()?.admin;
   const link = "btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium";
@@ -162,7 +162,7 @@ export function AdminTools() {
   );
 }
 
-/** eine Frist in Worten, z. B. „Erste Antwort bis 14:00“. Abgelaufen rot, letztes Viertel orange. */
+/** a deadline in words, e.g. "First answer by 14:00". Overdue red, last quarter orange. */
 function DueLine({ due }: { due: NextDue }) {
   const { text, tone } = dueText(due);
   return <span className={cn("text-sm tabular-nums", tone === "over" ? "font-semibold text-red" : tone === "soon" ? "font-semibold text-orange" : "text-muted-foreground")}>{text}</span>;
@@ -307,7 +307,7 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
     }
   }
 
-  // optimistisch (DESIGN.md Abschnitt 7): Status/Thema sofort, bei Fehler lädt der Stand vom Server neu
+  // optimistic: status/topic change at once, on error the state is reloaded from the server
   async function patch(change: { status?: Status; category?: string; priority?: Priority }) {
     setData((d) => (d ? { ...d, ticket: { ...d.ticket, ...change } } : d));
     try {

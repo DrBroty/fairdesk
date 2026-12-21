@@ -11,7 +11,7 @@ const streamed = (text: string) =>
         c.close();
       },
     }),
-    duplex: "half", // nötig für Stream-Bodies
+    duplex: "half", // needed for stream bodies
   } as RequestInit);
 
 describe("Body-Grenze ohne Content-Length (Audit 01.12.2026)", () => {

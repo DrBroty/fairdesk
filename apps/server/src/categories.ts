@@ -1,10 +1,10 @@
-// Anfrage-Kategorien („Thema“ im Formular), im Postfach unter /admin/kategorien einstellbar.
-// Die Kategorie "anderes" gibt es immer (Rückfall für Mails, alte Werte, unbekannte Eingaben). Sie lässt sich umbenennen, nicht ausblenden.
-// Ausblenden statt löschen: alte Anfragen behalten ihren Namen.
+// Request categories ("Topic" in the form), managed in the inbox at /admin/kategorien.
+// The category "anderes" always exists (fallback for mail, old values, unknown input). It can be renamed but not hidden.
+// Hide instead of delete: old requests keep their name.
 import { sql } from "./db";
 
 export const FALLBACK = "anderes";
-/** Discord-Auswahl kann höchstens 25 Einträge */
+/** A Discord select can hold at most 25 entries */
 export const MAX_ACTIVE = 25;
 export const MAX_LABEL = 40;
 
@@ -12,7 +12,7 @@ export interface Category { id: string; de: string; en: string; active: boolean;
 
 let cache: Category[] | null = null;
 
-/** alle Kategorien in Reihenfolge (auch ausgeblendete), 1 Abfrage, danach im Speicher */
+/** all categories in order (including hidden ones), 1 query, then from memory */
 export async function allCategories(): Promise<Category[]> {
   cache ??= (await sql`SELECT id, label_de AS de, label_en AS en, active, position FROM support.categories ORDER BY position, created_at`) as Category[];
   return cache;
@@ -20,18 +20,18 @@ export async function allCategories(): Promise<Category[]> {
 
 export const activeCategories = async () => (await allCategories()).filter((c) => c.active);
 
-/** gültige, sichtbare Kategorie, sonst "anderes" */
+/** valid, visible category, otherwise "anderes" */
 export async function pickCategory(v: unknown): Promise<string> {
   if (typeof v !== "string") return FALLBACK;
   return (await activeCategories()).some((c) => c.id === v) ? v : FALLBACK;
 }
 
-/** fürs Postfach: jede vorhandene Kategorie (auch ausgeblendet) */
+/** for the inbox: any existing category (including hidden ones) */
 export const isKnownCategory = async (v: unknown): Promise<boolean> => typeof v === "string" && (await allCategories()).some((c) => c.id === v);
 
 const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_LABEL) : "");
 
-/** Kennung aus dem deutschen Namen: kleine Buchstaben, Ziffern, Bindestrich */
+/** ID from the German name: lower-case letters, digits, hyphens */
 function slug(s: string) {
   const base = s
     .toLowerCase()
@@ -42,7 +42,7 @@ function slug(s: string) {
   return base || "kategorie";
 }
 
-/** neu (ohne id) oder umbenennen. Fehlertext oder die Kategorie */
+/** create (without id) or rename. Error text or the category */
 export async function saveCategory(raw: { id?: unknown; de?: unknown; en?: unknown } | null): Promise<{ error: string } | { category: Category }> {
   const de = clean(raw?.de);
   const en = clean(raw?.en) || de;
@@ -63,7 +63,7 @@ export async function saveCategory(raw: { id?: unknown; de?: unknown; en?: unkno
   return { category: c! };
 }
 
-/** sichtbar / ausgeblendet. "anderes" bleibt immer sichtbar. */
+/** visible / hidden. "anderes" always stays visible. */
 export async function setCategoryActive(id: string, active: boolean): Promise<string | null> {
   if (id === FALLBACK && !active) return "„Etwas anderes“ bleibt immer da (für Mails und unbekannte Themen).";
   const all = await allCategories();
@@ -74,7 +74,7 @@ export async function setCategoryActive(id: string, active: boolean): Promise<st
   return null;
 }
 
-/** neue Reihenfolge: alle Kennungen in der gewünschten Folge */
+/** new order: all IDs in the desired sequence */
 export async function orderCategories(ids: unknown): Promise<string | null> {
   const all = await allCategories();
   if (!Array.isArray(ids) || ids.length !== all.length || new Set(ids).size !== ids.length || !ids.every((id) => all.some((c) => c.id === id)))
@@ -86,11 +86,11 @@ export async function orderCategories(ids: unknown): Promise<string | null> {
   return null;
 }
 
-/** Name in der Sprache (für Mails, Discord). Unbekannt = Kennung */
+/** name in the given language (for mails, Discord). Unknown = ID */
 export async function categoryName(id: string, lang: "de" | "en" = "de") {
   const c = (await allCategories()).find((x) => x.id === id);
   return c ? c[lang] : id;
 }
 
-/** nur für Tests */
+/** for tests only */
 export const resetCategoryCache = () => (cache = null);

@@ -1,4 +1,4 @@
-// Mailversand über EMAIL_SMTP_URL (beliebiger SMTP-Anbieter). Ohne URL nur ins Log.
+// Outgoing mail via EMAIL_SMTP_URL (any SMTP provider). Without a URL it only goes to the log.
 import { createTransport, type Transporter } from "nodemailer";
 import { config } from "./config";
 
@@ -6,21 +6,21 @@ export type Mail = { to: string; subject: string; text: string; html?: string };
 type Sender = (m: Mail) => Promise<void>;
 
 let override: Sender | null = null;
-/** Nur für Tests */
+/** for tests only */
 export function setMailSender(s: Sender | null) {
   override = s;
 }
 
 let transport: Transporter | null = null;
 
-/** true = rausgeschickt. Wirft nie. */
+/** true = sent. Never throws. */
 export async function sendMail(m: Mail): Promise<boolean> {
   try {
     if (override) {
       await override(m);
       return true;
     }
-    // nur Entwicklung und Tests: Mails an eine Adresse POSTen statt senden
+    // development and tests only: POST mails to an address instead of sending them
     if (!config.prod && process.env.MAIL_OUTBOX_URL) {
       await fetch(process.env.MAIL_OUTBOX_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(m) });
       return true;

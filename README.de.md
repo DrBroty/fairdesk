@@ -142,9 +142,6 @@ bun test             # braucht PostgreSQL
 bun run typecheck
 ```
 
-## 🗺 Geplant
-
-
 ## 📄 Lizenz
 
 [GNU AGPL-3.0](LICENSE). Du darfst Fairdesk frei nutzen, ändern und weitergeben.

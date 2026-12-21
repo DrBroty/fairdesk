@@ -11,10 +11,10 @@ import { cn } from "@/utils/tw";
 const field = "w-full rounded-md border border-control-border bg-background px-3.5 py-2.5 text-[16px] outline-none focus:border-blue";
 
 /**
- * Anmelden für Team und Kunden (Kunden sehen dann alle ihre Anfragen). Deutsch + Englisch:
- *  /anmelden           Mail-Adresse eingeben → Link per Mail (oder Notzugang mit Schlüssel)
- *  /anmelden#code=…    Link aus der Mail → Code beim Server einlösen
- *  /anmelden#fehler=…  zurück von Google/GitHub/OIDC ohne Erfolg (api.ts)
+ * Sign-in for team and customers (customers then see all their requests). German + English:
+ *  /anmelden           enter mail address → link by mail (or emergency access with the key)
+ *  /anmelden#code=…    link from the mail → redeem the code at the server
+ *  /anmelden#fehler=…  back from Google/GitHub/OIDC without success (api.ts)
  */
 const OAUTH_ERRORS: Record<string, () => string> = {
   abgelehnt: () => t("Anmeldung abgebrochen.", "Sign-in cancelled."),
@@ -56,7 +56,7 @@ export default function Redeem() {
     if (!code) return;
     done.current = true;
     setRedeeming(true);
-    // Code sofort aus der Adresszeile (Verlauf, Teilen)
+    // remove the code from the address bar at once (history, sharing)
     history.replaceState(null, "", "/anmelden");
     api("/api/auth/redeem", { json: { code } })
       .then(async (u) => {
@@ -144,7 +144,7 @@ export default function Redeem() {
                 <div className="space-y-3 pt-2">
                   <p className="text-center text-[15px] text-muted-foreground">{t("oder", "or")}</p>
                   {providers.map((p) => (
-                    // normaler Link: der Server leitet zum Anbieter weiter
+                    // plain link: the server redirects to the provider
                     <a key={p.id} href={`/api/auth/oauth/${p.id}/start`} className="btn-outline block w-full rounded-md px-4 py-2.5 text-center font-semibold">
                       {t(`Mit ${p.name} anmelden`, `Sign in with ${p.name}`)}
                     </a>

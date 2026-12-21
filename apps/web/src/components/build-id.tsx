@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { BUILD_ID } from "@/utils/build-id";
 import { cn } from "@/utils/tw";
 
-/** graue Build-Nummer, antippen = kopieren */
+/** grey build number, tap to copy */
 export function BuildId({ className }: { className?: string }) {
   return (
     <button

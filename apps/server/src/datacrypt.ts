@@ -1,12 +1,12 @@
-// Feldverschlüsselung (AES-256-GCM), 
-// Schlüssel nur in der Umgebung (.env), nie in der Datenbank:
-//   DATA_KEY          aktueller Schlüssel, 32 Byte Base64 (`openssl rand -base64 32`)
-//   DATA_KEY_VERSION  Nummer des aktuellen Schlüssels, Standard 1
-//   DATA_KEY_V<n>     frühere Schlüssel (Rotation), damit alte Werte lesbar bleiben
-//   DATA_INDEX_KEY    eigener Schlüssel für den Blind-Index (Suche nach Mail-Adresse), 32 Byte Base64
-// Text: `v<Version>:<Base64url(IV 12 | Tag 16 | Chiffre)>`. Dateien: 2 Byte Version + IV + Tag + Chiffre.
-// Der Kontext (`aad`, z. B. `messages:<id>:body`) ist gebunden: in eine andere Zeile kopiert lässt sich der Wert nicht lesen.
-// Fehlt der Schlüssel, wirft jede Funktion. Es gibt nie einen Klartext-Ersatz.
+// Field encryption (AES-256-GCM). 
+// Keys only live in the environment (.env), never in the database:
+//   DATA_KEY          current key, 32 bytes base64 (`openssl rand -base64 32`)
+//   DATA_KEY_VERSION  number of the current key, default 1
+//   DATA_KEY_V<n>     previous keys (rotation), so old values stay readable
+//   DATA_INDEX_KEY    separate key for the blind index (search by mail address), 32 bytes base64
+// Text: `v<version>:<base64url(IV 12 | tag 16 | ciphertext)>`. Files: 2 bytes version + IV + tag + ciphertext.
+// The context (`aad`, e.g. `messages:<id>:body`) is bound: copied into another row, the value cannot be decrypted.
+// If the key is missing, every function throws. There is never a plaintext fallback.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 export class DataKeyError extends Error {}
@@ -29,7 +29,7 @@ function keyFor(version: number): Buffer {
   return parseKey(process.env[`DATA_KEY_V${version}`], `DATA_KEY_V${version}`);
 }
 
-/** Beim Start prüfen: beide Schlüssel gesetzt und gültig. Wirft sonst. */
+/** Check at startup: both keys set and valid. Throws otherwise. */
 export function assertDataKeys(): void {
   keyFor(currentVersion());
   parseKey(process.env.DATA_INDEX_KEY, "DATA_INDEX_KEY");
@@ -80,7 +80,7 @@ export function decryptBytes(value: Uint8Array, aad: string): Buffer {
   return open(buf.readUInt16BE(0), buf.subarray(2), aad);
 }
 
-/** Blind-Index: gleiche Adresse → gleicher Wert (HMAC-SHA256), ohne dass die Adresse lesbar ist. Für Suche „genau diese Adresse“. */
+/** Blind index: same address → same value (HMAC-SHA256) without the address being readable. For searching "exactly this address". */
 export function blindIndex(value: string): string {
   return createHmac("sha256", parseKey(process.env.DATA_INDEX_KEY, "DATA_INDEX_KEY")).update(value.trim().toLowerCase()).digest("base64url");
 }

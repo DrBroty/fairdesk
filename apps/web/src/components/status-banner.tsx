@@ -11,14 +11,14 @@ interface Status {
   url: string;
 }
 
-// einmal pro Seitenaufruf holen (Server fragt die Statusseite höchstens alle 2 Minuten)
+// fetch once per page load (the server asks the status page at most every 2 minutes)
 let cached: Promise<Status | null> | null = null;
 function loadStatus() {
   cached ??= api<Status>("/api/status").catch(() => null);
   return cached;
 }
 
-/** Hinweis oben, wenn die Statusseite eine Störung oder Wartung zeigt. Sonst nichts. */
+/** Notice at the top if the status page shows an outage or maintenance. Otherwise nothing. */
 export function StatusBanner() {
   const [s, setS] = useState<Status | null>(null);
   useEffect(() => {

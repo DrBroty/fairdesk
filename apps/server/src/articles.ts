@@ -1,6 +1,6 @@
-// Hilfe-Artikel: Markdown-Dateien in content/<sprache>/<name>.md (früher /docs in der Mail-App).
-// Kopf (zwischen ---): title, description, group (hilfe | bastler), order.
-// Überschriften mit fester Sprungmarke: "## Titel {#marke}". Links "@mail/…" zeigen auf die Mail-App.
+// Help articles: Markdown files in content/<language>/<name>.md.
+// Front matter (between ---): title, description, group (hilfe | bastler), order.
+// Headings with a fixed anchor: "## Title {#anchor}". Links "@app/…" point to your own app (APP_URL).
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { Marked, type Tokens } from "marked";
@@ -25,7 +25,7 @@ export interface Article {
   order: number;
   html: string;
   toc: TocEntry[];
-  /** Abschnitte für die Suche: Überschrift + Text */
+  /** sections for search: heading + text */
   sections: { id: string | null; heading: string; text: string }[];
 }
 
@@ -44,13 +44,13 @@ function frontmatter(src: string): { meta: Record<string, string>; body: string 
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Link aus einem Artikel: intern (/artikel/…), zur eigenen App (@app/…, APP_URL), nach draußen (https/mailto) */
+/** link in an article: internal (/artikel/…), to your own app (@app/…, APP_URL), external (https/mailto) */
 export function articleHref(href: string): { href: string; external: boolean } | null {
   if (href.startsWith("@app/")) return config.appUrl ? { href: `${config.appUrl}/${href.slice(5)}`, external: true } : null;
   if (href.startsWith("/") && !href.startsWith("//")) return { href, external: false };
   if (href.startsWith("#")) return { href, external: false };
   if (/^(https:|http:|mailto:)/i.test(href)) return { href, external: true };
-  return null; // javascript: und Co. gibt es nicht
+  return null; // no javascript: and the like
 }
 
 const HEADING_ID = /\s*\{#([a-z0-9-]+)\}\s*$/;
@@ -84,7 +84,7 @@ function makeMarked() {
         const ext = target.external && !target.href.startsWith("mailto:") ? ' target="_blank" rel="noopener noreferrer"' : "";
         return `<a href="${esc(target.href)}"${ext}>${text}</a>`;
       },
-      // Artikel kommen aus dem Repo, trotzdem kein rohes HTML durchlassen
+      // Articles come from the repo, still do not let raw HTML through
       html(token) {
         return esc(token.text);
       },
@@ -95,7 +95,7 @@ function makeMarked() {
         return `<div class="callout">${this.parser.parse(token.tokens)}</div>\n`;
       },
       table(token) {
-        // breite Tabellen am Handy seitlich schieben statt die Seite zu sprengen
+        // scroll wide tables sideways on phones instead of breaking the page
         const head = token.header.map((c) => `<th>${this.parser.parseInline(c.tokens)}</th>`).join("");
         const rows = token.rows.map((r) => `<tr>${r.map((c) => `<td>${this.parser.parseInline(c.tokens)}</td>`).join("")}</tr>`).join("");
         return `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
@@ -105,7 +105,7 @@ function makeMarked() {
   return m;
 }
 
-/** einfacher Text aus Markdown (für Suche und Vorschau) */
+/** plain text from Markdown (for search and preview) */
 export function plain(md: string) {
   return md
     .replace(/```[\s\S]*?```/g, (c) => c.replace(/```\w*/g, " "))
@@ -121,7 +121,7 @@ export function parseArticle(slug: string, lang: Lang, src: string): Article {
   const { meta, body } = frontmatter(src);
   const marked = makeMarked();
   const tokens = marked.lexer(body);
-  // walkTokens läuft beim Parsen, die Sprungmarken brauchen wir aber vorher fürs Inhaltsverzeichnis
+  // walkTokens runs while parsing, but we need the anchors earlier for the table of contents
   marked.walkTokens(tokens, (t) => marked.defaults.walkTokens?.(t));
   const html = marked.parser(tokens);
 
@@ -155,7 +155,7 @@ export function parseArticle(slug: string, lang: Lang, src: string): Article {
 let cache: Map<string, Article> | null = null;
 const key = (lang: Lang, slug: string) => `${lang}/${slug}`;
 
-/** alle Artikel einlesen (einmal beim Start, danach aus dem Speicher) */
+/** read all articles (once at startup, then from memory) */
 export async function loadArticles(dir = config.contentDir): Promise<Map<string, Article>> {
   const map = new Map<string, Article>();
   for (const lang of LANGS) {
@@ -181,7 +181,7 @@ async function all() {
   return cache ?? (await loadArticles());
 }
 
-/** Artikel in der Sprache, sonst auf Deutsch */
+/** article in this language, otherwise in German */
 export async function getArticle(slug: string, lang: Lang): Promise<Article | null> {
   if (!SLUG.test(slug)) return null;
   const map = await all();
@@ -199,7 +199,7 @@ export async function listArticles(lang: Lang) {
   return list.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 }
 
-/** für die Suche: klein, ohne Akzente, ß = ss */
+/** for search: lower case, no accents, ß = ss */
 export function norm(s: string) {
   return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss");
 }
@@ -225,7 +225,7 @@ function snippet(text: string, words: string[]) {
   return (start > 0 ? "… " : "") + text.slice(start, end).trim() + (end < text.length ? " …" : "");
 }
 
-/** Füllwörter, die bei der lockeren Suche nicht zählen */
+/** filler words that do not count in loose search */
 const STOP = new Set(
   ("der die das den dem des ein eine einen einem einer und oder aber ich du er sie es wir ihr mein meine meinen mir mich dir dich " +
     "nicht kein keine ist sind war bin hat habe haben wird werden kann können geht gehen wie was wo warum wann wer mit von zu im in " +
@@ -234,8 +234,8 @@ const STOP = new Set(
 );
 
 /**
- * Suche über alle Abschnitte. Jedes Wort muss irgendwo im Abschnitt oder Artikel-Titel vorkommen.
- * loose: für Sätze (Forum-Titel): Füllwörter weg, es reicht ein Teil der Wörter.
+ * Search across all sections. Every word must appear somewhere in the section or the article title.
+ * loose: for sentences (forum titles): drop filler words, some of the words are enough.
  */
 export async function searchArticles(query: string, lang: Lang, limit = 12, loose = false): Promise<SearchHit[]> {
   const words = norm(query)
@@ -280,7 +280,7 @@ export async function searchArticles(query: string, lang: Lang, limit = 12, loos
     }
   }
   hits.sort((x, y) => y.score - x.score);
-  // höchstens 3 Treffer je Artikel, sonst füllt ein langer Artikel die ganze Liste
+  // at most 3 hits per article, otherwise one long article fills the whole list
   const per = new Map<string, number>();
   const out: SearchHit[] = [];
   for (const h of hits) {

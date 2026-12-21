@@ -1,6 +1,6 @@
-// Bestandsdaten verschlüsseln: alle Zeilen mit enc_v = 0 (Klartext aus der Zeit vor der Verschlüsselung
-// oder von einer alten Version, die kurz parallel lief). Läuft beim Start und danach stündlich.
-// Jede Zeile in einer eigenen Transaktion, sicher mehrfach ausführbar (enc_v = 0 ist die Bedingung).
+// Encrypt existing data: all rows with enc_v = 0 (plaintext from before encryption
+// or from an old version that briefly ran in parallel). Runs at startup and then hourly.
+// Every row in its own transaction, safe to run repeatedly (enc_v = 0 is the condition).
 import { blindIndex, currentVersion, encryptBytes, encryptField } from "./datacrypt";
 import { sql } from "./db";
 
@@ -34,7 +34,7 @@ export async function encryptExisting(): Promise<{ tickets: number; messages: nu
   }
 
   for (;;) {
-    // Dateien einzeln (bis 5 MB je Datei)
+    // Files one by one (up to 5 MB each)
     const [f] = (await sql`SELECT id, name, data FROM support.files WHERE enc_v = 0 LIMIT 1`) as { id: string; name: string; data: Uint8Array }[];
     if (!f) break;
     await sql`
