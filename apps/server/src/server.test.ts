@@ -476,6 +476,105 @@ describe("Erinnerung", () => {
   });
 });
 
+describe("SLA", () => {
+  const targets = { low: { first: null, resolve: null }, normal: { first: 480, resolve: 2400 }, high: { first: 240, resolve: 960 }, urgent: { first: 60, resolve: 480 } };
+  const newTicket = async (email: string, subject = "SLA-Test") => {
+    const r = await call("/api/anfragen", { json: { subject, body: "Text mit genug Zeichen.", category: "frage", email, form: oldFormToken() } });
+    expect(r.status).toBe(200);
+    return (await r.json()) as { id: string; number: number };
+  };
+  const detail = async (id: string, cookie: string) => (await (await call(`/api/admin/anfragen/${id}`, { cookie })).json()).ticket;
+  const slaOnce = async () => {
+    const p = Bun.spawn(["bun", "-e", `const { slaOnce } = await import("./src/sla"); console.log(await slaOnce()); process.exit(0)`], {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DATABASE_URL: DB, NODE_ENV: "test", MAIL_OUTBOX_URL: `http://localhost:${fake.port}/outbox`, SUPPORT_ADMINS: ADMIN, DATA_KEY: KEY, DATA_INDEX_KEY: KEY2 },
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    return Number((await new Response(p.stdout).text()).trim());
+  };
+
+  test("Standard aus, falsche Eingaben abgelehnt, Lesen darf nichts ändern", async () => {
+    const { cookie } = await login();
+    expect((await call("/api/admin/sla")).status).toBe(401);
+    expect(await (await call("/api/admin/sla", { cookie })).json()).toMatchObject({ enabled: false, hours: null });
+    expect(await slaOnce()).toBe(0);
+    const t = await newTicket("sla0@example.com");
+    expect((await detail(t.id, cookie)).sla).toBeNull();
+    const hours = { days: [1, 2], from: "09:00", to: "17:00", tz: "Europe/Berlin" };
+    for (const bad of [
+      { targets: { normal: { first: 0, resolve: 10 } } },
+      { targets: { normal: { first: 1.5, resolve: 10 } } },
+      { targets: { normal: { first: 20, resolve: 10 } } },
+      { targets, hours: { ...hours, days: [] } },
+      { targets, hours: { ...hours, days: [8] } },
+      { targets, hours: { ...hours, from: "17:00", to: "09:00" } },
+      { targets, hours: { ...hours, from: "25:00" } },
+      { targets, hours: { ...hours, tz: "Mond/Krater" } },
+    ])
+      expect((await call("/api/admin/sla", { cookie, json: { enabled: true, ...bad } })).status).toBe(400);
+    const ok = await call("/api/admin/sla", { cookie, json: { enabled: false, targets, hours } });
+    expect(await ok.json()).toEqual({ enabled: false, targets, hours });
+    expect(await (await call("/api/admin/sla", { cookie })).json()).toEqual({ enabled: false, targets, hours });
+  });
+
+  test("Priorität, Fristen, Pause, Mail nur einmal je Stufe", async () => {
+    const { cookie } = await login();
+    const db = new SQL(DB);
+    await db`UPDATE support.tickets SET status = 'closed', paused_at = now()`;
+    expect((await call("/api/admin/sla", { cookie, json: { enabled: true, targets, hours: null } })).status).toBe(200);
+    const a = await newTicket("sla1@example.com", "Bald fällig");
+    const b = await newTicket("sla2@example.com", "Neu");
+    await db`UPDATE support.tickets SET created_at = now() - interval '7 hours' WHERE id = ${a.id}`;
+    expect((await detail(a.id, cookie)).sla).toMatchObject({ first: { state: "soon" }, resolve: { state: "ok" } });
+
+    // Kunden sehen weder Priorität noch Fristen, und können sie nicht mitschicken
+    const own = await call("/api/anfragen", { json: { subject: "Will dringend", body: "Text mit genug Zeichen.", category: "frage", email: "sla3@example.com", priority: "urgent", form: oldFormToken() } });
+    const { id: c, access } = await own.json();
+    const seen = JSON.stringify(await (await call("/api/anfrage/lesen", { json: { token: access } })).json());
+    expect(seen).toContain("Will dringend");
+    expect(seen).not.toContain("priority");
+    expect(seen).not.toContain('"sla"');
+    expect((await detail(c, cookie)).priority).toBe("normal");
+
+    let before = sent.length;
+    expect(await slaOnce()).toBe(1);
+    expect(sent.slice(before).map((m) => m.subject)).toEqual([`Frist läuft bald ab: [#${a.number}] Bald fällig (Erste Antwort)`]);
+    expect(await slaOnce()).toBe(0);
+
+    // dringend: 1 h für die erste Antwort, 7 h sind um → abgelaufen und oben in der Liste
+    expect((await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { priority: "quatsch" } })).status).toBe(200);
+    expect((await detail(a.id, cookie)).priority).toBe("normal");
+    await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { priority: "urgent" } });
+    const list = (await (await call("/api/admin/anfragen?status=open", { cookie })).json()).tickets;
+    expect(list[0]).toMatchObject({ id: a.id, priority: "urgent", due: { kind: "first", state: "over" } });
+    expect(list.find((x: { id: string }) => x.id === b.id).due).toMatchObject({ kind: "first", state: "ok" });
+    before = sent.length;
+    expect(await slaOnce()).toBe(2); // erste Antwort vorbei, Lösung im letzten Viertel
+    expect(sent.slice(before).map((m) => m.subject)).toEqual([`Frist abgelaufen: [#${a.number}] Bald fällig (Erste Antwort)`]);
+
+    // Antwort hält die Uhr an, Kunde schreibt wieder → sie läuft weiter
+    await call(`/api/admin/anfragen/${a.id}/antworten`, { cookie, json: { body: "Wir schauen." } });
+    expect((await detail(a.id, cookie)).sla).toMatchObject({ first: { state: "missed" }, resolve: { state: "paused", dueAt: null } });
+    await db`UPDATE support.tickets SET created_at = now() - interval '27 hours', first_reply_at = now() - interval '20 hours', paused_at = now() - interval '20 hours' WHERE id = ${a.id}`;
+    await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { status: "open" } });
+    // 7 h gelaufen, 20 h Pause, Frist 8 h → in 1 h
+    const d = await detail(a.id, cookie);
+    expect(d.sla.resolve.state).toBe("soon");
+    expect(Math.abs(new Date(d.sla.resolve.dueAt).getTime() - Date.now() - 3_600_000)).toBeLessThan(5_000);
+
+    // schließen: erledigt, und keine Mail mehr
+    await call(`/api/admin/anfragen/${a.id}`, { cookie, method: "PATCH", json: { status: "closed" } });
+    expect((await detail(a.id, cookie)).sla.resolve.state).toBe("met");
+    // ohne Frist (niedrig) kommt nichts
+    await call(`/api/admin/anfragen/${b.id}`, { cookie, method: "PATCH", json: { priority: "low" } });
+    expect((await detail(b.id, cookie)).sla).toEqual({ first: null, resolve: null });
+    expect(await slaOnce()).toBe(0);
+    await call("/api/admin/sla", { cookie, json: { enabled: false, targets, hours: null } });
+    await db.close();
+  });
+});
+
 describe("Verschlüsselung in der Datenbank", () => {
   const form = { subject: "Streng geheimer Betreff", body: "Inhalt mit Passwort Hunter2 und Details.", category: "anderes", name: "Erika Mustermann" };
 
@@ -727,6 +826,8 @@ describe("Team und Rollen", () => {
     expect((await call(`/api/admin/anfragen/${id}/antworten`, { cookie: c, json: { body: "Hallo!" } })).status).toBe(200);
     expect((await call(`/api/admin/anfragen/${id}`, { cookie: c, method: "PATCH", json: { status: "closed" } })).status).toBe(200);
     expect((await call("/api/admin/bausteine", { cookie: c })).status).toBe(200);
+    expect((await call(`/api/admin/anfragen/${id}`, { cookie: c, method: "PATCH", json: { priority: "high" } })).status).toBe(200);
+    expect((await call("/api/admin/sla", { cookie: c, json: { enabled: false } })).status).toBe(403);
     for (const [path, init] of [
       ["/api/admin/team", {}],
       ["/api/admin/team", { json: { email: "agent@example.test", role: "admin" } }],

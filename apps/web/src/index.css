@@ -18,6 +18,7 @@
   --color-blue: var(--blue);
   --color-blue-foreground: var(--blue-foreground);
   --color-red: var(--red);
+  --color-red-foreground: var(--red-foreground);
   --color-destructive: var(--destructive);
   --color-green: var(--green);
   --color-orange: var(--orange);

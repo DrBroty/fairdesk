@@ -49,11 +49,22 @@ Admins add more people in the inbox under **Team** (`/admin/team`). Changes appl
 
 | Role | May |
 |---|---|
-| Admin | everything, including team, categories, canned replies and deleting requests |
-| Agent | read and answer requests, write notes, change status and topic |
+| Admin | everything, including team, deadlines, categories, canned replies and deleting requests |
+| Agent | read and answer requests, write notes, change status, priority and topic |
 | Read only | read requests and article feedback |
 
 Addresses in `SUPPORT_ADMINS` are always admins and cannot be changed in the app, so you cannot lock yourself out. New people get no email: they sign in with their address. Admins and agents get notification mails, read only does not.
+
+### Deadlines (SLA, optional)
+
+Off by default. Admins turn it on in the inbox under **Deadlines (SLA)** (`/admin/sla`), there is nothing to set in `.env`.
+
+- Every request has a priority: low, normal (default), high or urgent. Admins and agents change it in the request. Customers do not see it.
+- Per priority you set how many hours the team has for the **first answer** and for the **resolution** (request closed). Leave a field empty for no deadline.
+- The clock runs only while a request is *open*. After your answer it stops until the customer writes again.
+- With **working hours** (days, from, to, time zone) only that time counts. With 9:00 to 17:00, 8 hours are one full working day. Public holidays are not taken into account.
+- The inbox lists open requests by deadline. Admins and agents get one mail when the last quarter of a deadline starts and one when it has passed.
+- Changing deadlines or working hours applies to all open requests at once.
 
 ### Sign in with Google, GitHub or OIDC (optional)
 

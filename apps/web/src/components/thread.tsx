@@ -67,7 +67,7 @@ export function Thread({ messages, admin, customerName }: { messages: Msg[]; adm
             {m.author === "support" ? (
               <SupportLogo className="mt-5 size-8 shrink-0" />
             ) : m.author === "note" ? (
-              <span className="mt-5 grid size-8 shrink-0 place-items-center rounded-md bg-orange text-black"><Lock className="size-4" /></span>
+              <span className="mt-5 grid size-8 shrink-0 place-items-center rounded-md bg-orange text-background"><Lock className="size-4" /></span>
             ) : !admin ? null : (
               <span className="mt-5 grid size-8 shrink-0 place-items-center rounded-md bg-fill text-sm font-semibold">{(who[0] ?? "?").toUpperCase()}</span>
             )}

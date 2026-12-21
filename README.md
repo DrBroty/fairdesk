@@ -53,6 +53,7 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 - 💬 **Canned replies** with `{name}` placeholder
 - 🏷 **Request categories** you set up yourself in the inbox (German + English names, order, hide)
 - ✉️ **Email in and out:** answers go out via SMTP, replies to `[#number]` land in the right request
+- ⏱️ **SLA:** priorities, deadlines for first answer and resolution, optional working hours, mail before and after a deadline
 - ⏰ **Reminder mail** for open requests nobody answered
 - 📊 **Article feedback** overview
 - 🎫 **Discord tickets** (optional): built-in bot with "Open ticket" button and private threads, answers from the inbox
@@ -154,7 +155,6 @@ docs/           Self-hosting and encryption
 ## 🗺 Roadmap
 
 - [ ] English code comments
-- [ ] SLA with priorities and deadlines
 
 ## 🤝 Contributing
 

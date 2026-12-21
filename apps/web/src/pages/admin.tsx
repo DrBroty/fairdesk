@@ -1,9 +1,9 @@
-import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, Tags, ThumbsUp, Trash2, UserRound, Users } from "lucide-react";
+import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, Tags, ThumbsUp, Timer, Trash2, UserRound, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Header, Spinner } from "@/components/shell";
-import { StatusBadge, type Status } from "@/components/status-badge";
+import { PriorityBadge, StatusBadge, type Status } from "@/components/status-badge";
 import { categoryLabel, useCategories } from "@/utils/categories";
 import { ask } from "@/components/confirm";
 import { ReplyBox, Thread, type Msg } from "@/components/thread";
@@ -11,6 +11,7 @@ import { api } from "@/utils/api";
 import { useAuth, useMaybeUser } from "@/utils/auth";
 import { longDate, shortDate } from "@/utils/date";
 import { LANG, t } from "@/utils/i18n";
+import { dueText, PRIORITIES, type NextDue, type Priority, type TicketSla } from "@/utils/sla";
 import { cn } from "@/utils/tw";
 
 // Support-Postfach (nur SUPPORT_ADMINS). Deutsch + Englisch wie der Rest der Seite (t()).
@@ -27,6 +28,9 @@ interface Row {
   messages: number;
   preview: string | null;
   updatedAt: string;
+  priority: Priority;
+  /** nächste laufende Frist, null = keine (oder SLA aus) */
+  due: NextDue | null;
 }
 
 interface Detail {
@@ -40,6 +44,8 @@ interface Detail {
     email: string;
     name: string;
     createdAt: string;
+    priority: Priority;
+    sla: TicketSla | null;
     meta: { app?: string; build?: string; page?: string; lang?: string };
   };
   messages: Msg[];
@@ -141,6 +147,9 @@ export function AdminTools() {
           <Link to="/admin/kategorien" className={link}>
             <Tags className="size-4" /> {t("Kategorien", "Categories")}
           </Link>
+          <Link to="/admin/sla" className={link}>
+            <Timer className="size-4" /> {t("Fristen (SLA)", "Deadlines (SLA)")}
+          </Link>
           <Link to="/admin/team" className={link}>
             <Users className="size-4" /> {t("Team", "Team")}
           </Link>
@@ -151,6 +160,12 @@ export function AdminTools() {
       </Link>
     </div>
   );
+}
+
+/** eine Frist in Worten, z. B. „Erste Antwort bis 14:00“. Abgelaufen rot, letztes Viertel orange. */
+function DueLine({ due }: { due: NextDue }) {
+  const { text, tone } = dueText(due);
+  return <span className={cn("text-sm tabular-nums", tone === "over" ? "font-semibold text-red" : tone === "soon" ? "font-semibold text-orange" : "text-muted-foreground")}>{text}</span>;
 }
 
 function List({ activeId, filter, setFilter, q, setQ, reloadKey }: { activeId?: string; filter: Filter; setFilter: (f: Filter) => void; q: string; setQ: (s: string) => void; reloadKey: number }) {
@@ -233,6 +248,12 @@ function List({ activeId, filter, setFilter, q, setQ, reloadKey }: { activeId?: 
                     {r.source === "discord" && <Hash className="mr-1 inline size-3.5 align-[-2px]" aria-label="Discord" />}
                     {r.preview}
                   </span>
+                  {(r.due || r.priority === "high" || r.priority === "urgent") && (
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <PriorityBadge priority={r.priority} />
+                      {r.due && <DueLine due={r.due} />}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}
@@ -287,7 +308,7 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
   }
 
   // optimistisch (DESIGN.md Abschnitt 7): Status/Thema sofort, bei Fehler lädt der Stand vom Server neu
-  async function patch(change: { status?: Status; category?: string }) {
+  async function patch(change: { status?: Status; category?: string; priority?: Priority }) {
     setData((d) => (d ? { ...d, ticket: { ...d.ticket, ...change } } : d));
     try {
       await api(`/api/admin/anfragen/${id}`, { method: "PATCH", json: change });
@@ -363,7 +384,19 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
               <option value="closed">{t("Geschlossen", "Closed")}</option>
             </select>
           </label>
+          <label className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-sm text-muted-foreground">{t("Priorität", "Priority")}</span>
+            <select value={tk.priority} disabled={!canAnswer} onChange={(e) => void patch({ priority: e.target.value as Priority })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
+              {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.name()}</option>)}
+            </select>
+          </label>
         </div>
+        {tk.sla && (tk.sla.first || tk.sla.resolve) && (
+          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border pt-3 sm:col-span-2">
+            {tk.sla.first && <DueLine due={{ kind: "first", ...tk.sla.first }} />}
+            {tk.sla.resolve && <DueLine due={{ kind: "resolve", ...tk.sla.resolve }} />}
+          </div>
+        )}
         {(meta.length > 0 || tk.meta.page) && (
           <p className="text-sm text-muted-foreground sm:col-span-2">
             {meta.join(" · ")}
@@ -386,7 +419,7 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
                     type="button"
                     onClick={() => setNote((n) => !n)}
                     aria-pressed={note}
-                    className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-medium", note ? "border border-transparent bg-orange text-black" : "btn-outline")}
+                    className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-medium", note ? "border border-transparent bg-orange text-background" : "btn-outline")}
                   >
                     <Lock className="size-4" /> {t("Notiz", "Note")}
                   </button>

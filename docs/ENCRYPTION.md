@@ -10,7 +10,7 @@ AES-256-GCM. Keys only live in `.env` on the server, never in the database or th
 | `messages` | `body`, `author_name` (internal notes too) |
 | `files` | `name`, `data` (the attachment itself) |
 
-Not encrypted: number, status, category, timestamps, `meta` (app/build/language), type and size of attachments, article feedback, canned replies, team accounts (email address and role), category names.
+Not encrypted: number, status, priority, category, timestamps, `meta` (app/build/language), type and size of attachments, article feedback, canned replies, team accounts (email address and role), category names.
 
 ## Keys (`.env`)
 

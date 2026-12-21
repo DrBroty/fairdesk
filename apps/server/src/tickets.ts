@@ -1,10 +1,12 @@
 // Anfragen (Tickets): anlegen, lesen, antworten, Status. Benachrichtigungen an Support und Kunden.
 import { config } from "./config";
 import { randomToken, sha256 } from "./crypto";
+import type { SQL } from "bun";
 import { sql } from "./db";
 import { blindIndex, currentVersion, decryptField, encryptField } from "./datacrypt";
 import { sendMail } from "./mail";
 import { mailHtml } from "./mailhtml";
+import { nextDue, slaOf, slaSettings, type Priority } from "./sla";
 import { notifyList } from "./team";
 
 export const STATUSES = ["open", "answered", "closed"] as const;
@@ -28,6 +30,13 @@ export interface Ticket {
   /** Kennung aus support.categories (categories.ts) */
   category: string;
   status: Status;
+  /** Priorität und Uhr für die Fristen (sla.ts) */
+  priority: Priority;
+  first_reply_at: Date | null;
+  /** seit wann die Uhr steht (nicht offen), null = läuft */
+  paused_at: Date | null;
+  /** frühere Pausen [von, bis] */
+  pauses: [string, string][];
   source: Source;
   meta: Record<string, unknown>;
   created_at: Date;
@@ -105,7 +114,7 @@ export async function createTicket(p: {
       VALUES (${id}, ${p.userId}, ${encryptField(p.email.toLowerCase(), `tickets:${id}:email`)}, ${encryptField(p.name, `tickets:${id}:name`)},
               ${encryptField(p.subject, `tickets:${id}:subject`)}, ${p.category}, ${p.source},
               ${accessToken ? sha256(accessToken) : null}, ${p.meta ?? {}}, ${currentVersion()}, ${blindIndex(p.email)})
-      RETURNING id, number::int AS number, user_id, email, name, subject, category, status, source, meta, created_at, updated_at, enc_v`;
+      RETURNING id, number::int AS number, user_id, email, name, subject, category, status, priority, first_reply_at, paused_at, pauses, source, meta, created_at, updated_at, enc_v`;
     await tx`
       INSERT INTO support.messages (id, ticket_id, author, user_id, author_name, body, via, enc_v)
       VALUES (${messageId}, ${id}, 'customer', ${p.userId}, ${encryptField(p.name, `messages:${messageId}:author_name`)},
@@ -116,24 +125,24 @@ export async function createTicket(p: {
 }
 
 export async function getTicket(id: string): Promise<Ticket | null> {
-  const [t] = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE id = ${id}`;
+  const [t] = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, priority, first_reply_at, paused_at, pauses, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE id = ${id}`;
   return t ? toTicket(t as Record<string, unknown>) : null;
 }
 
 export async function ticketByNumber(n: number): Promise<Ticket | null> {
-  const [t] = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE number = ${n}`;
+  const [t] = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, priority, first_reply_at, paused_at, pauses, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE number = ${n}`;
   return t ? toTicket(t as Record<string, unknown>) : null;
 }
 
 export async function ticketByAccess(token: string): Promise<Ticket | null> {
   if (!token || token.length > 100) return null;
-  const [t] = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE access_hash = ${sha256(token)}`;
+  const [t] = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, priority, first_reply_at, paused_at, pauses, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE access_hash = ${sha256(token)}`;
   return t ? toTicket(t as Record<string, unknown>) : null;
 }
 
 /** alle Anfragen einer Mail-Adresse (für angemeldete Kunden), neueste Antwort zuerst */
 export async function ticketsOfEmail(email: string): Promise<Ticket[]> {
-  const rows = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE email_idx = ${blindIndex(email)} ORDER BY updated_at DESC LIMIT 200`;
+  const rows = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, priority, first_reply_at, paused_at, pauses, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE email_idx = ${blindIndex(email)} ORDER BY updated_at DESC LIMIT 200`;
   return (rows as Record<string, unknown>[]).map(toTicket);
 }
 
@@ -151,7 +160,7 @@ export async function adminList(status: Status | "all", q: string) {
   const query = q.trim().toLowerCase();
   const num = /^#?\d{1,10}$/.test(query) ? Number(query.replace("#", "")) : null;
   const rows = (await sql`
-    SELECT t.id, t.number::int AS number, t.subject, t.category, t.status, t.source, t.email, t.name, t.user_id,
+    SELECT t.id, t.number::int AS number, t.subject, t.category, t.status, t.priority, t.first_reply_at, t.paused_at, t.pauses, t.source, t.email, t.name, t.user_id,
       u.username, t.created_at, t.updated_at, t.enc_v,
       (SELECT count(*)::int FROM support.messages m WHERE m.ticket_id = t.id AND m.author <> 'note') AS messages
     FROM support.tickets t LEFT JOIN support.users u ON u.id = t.user_id
@@ -161,7 +170,14 @@ export async function adminList(status: Status | "all", q: string) {
   const hit = query
     ? out.filter((t) => t.number === num || [t.subject, t.email, t.name].some((v) => String(v).toLowerCase().includes(query)))
     : out;
-  const shown = hit.slice(0, 300);
+  // mit SLA: offene Anfragen nach Frist, die dringendste oben (Rest bleibt nach letzter Änderung)
+  const settings = await slaSettings();
+  const withDue = hit.map((t) => ({ ...t, due: t.status === "open" ? nextDue(slaOf(t, settings)) : null }));
+  if (settings.enabled) {
+    const rank = (t: (typeof withDue)[number]) => t.due?.dueAt?.getTime() ?? (t.status === "open" ? 8e15 : 9e15);
+    withDue.sort((a, b) => rank(a) - rank(b));
+  }
+  const shown = withDue.slice(0, 300);
   if (!shown.length) return [];
   // letzte Nachricht je Anfrage als Vorschau
   const prev = (await sql`
@@ -179,6 +195,15 @@ export async function counts() {
   return out;
 }
 
+/** Einzige Stelle, die den Status schreibt: hält dabei die SLA-Uhr an (nicht offen) oder lässt sie weiterlaufen (offen) */
+async function writeStatus(db: SQL, ticketId: string, status: Status) {
+  await db`
+    UPDATE support.tickets SET status = ${status}, updated_at = now(),
+      pauses = CASE WHEN ${status} = 'open' AND paused_at IS NOT NULL THEN pauses || jsonb_build_array(jsonb_build_array(paused_at, now())) ELSE pauses END,
+      paused_at = CASE WHEN ${status} = 'open' THEN NULL ELSE COALESCE(paused_at, now()) END
+    WHERE id = ${ticketId}`;
+}
+
 /** Nachricht anhängen und Status setzen (Kunde schreibt → offen, Support antwortet → beantwortet) */
 export async function addMessage(
   ticket: Ticket,
@@ -191,13 +216,14 @@ export async function addMessage(
       INSERT INTO support.messages (id, ticket_id, author, user_id, author_name, body, via, enc_v)
       VALUES (${id}, ${ticket.id}, ${m.author}, ${m.userId}, ${encryptField(m.authorName, `messages:${id}:author_name`)},
               ${encryptField(m.body, `messages:${id}:body`)}, ${m.via}, ${currentVersion()})`;
-    await tx`UPDATE support.tickets SET status = ${status}, updated_at = now() WHERE id = ${ticket.id}`;
+    if (m.author === "support") await tx`UPDATE support.tickets SET first_reply_at = now() WHERE id = ${ticket.id} AND first_reply_at IS NULL`;
+    await writeStatus(tx, ticket.id, status);
   });
   return { id, status };
 }
 
 export async function setStatus(ticketId: string, status: Status) {
-  await sql`UPDATE support.tickets SET status = ${status}, updated_at = now() WHERE id = ${ticketId}`;
+  await writeStatus(sql, ticketId, status);
 }
 
 /** wie viele Anfragen von dieser Adresse in den letzten 24 h (Spam-Grenze) */
