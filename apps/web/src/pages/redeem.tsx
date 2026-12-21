@@ -61,7 +61,7 @@ export default function Redeem() {
     api("/api/auth/redeem", { json: { code } })
       .then(async (u) => {
         await reload();
-        navigate((u as { admin?: boolean }).admin ? "/admin" : "/anfragen", { replace: true });
+        navigate((u as { team?: boolean }).team ? "/admin" : "/anfragen", { replace: true });
       })
       .catch((e: Error) => {
         setError(e.message);
@@ -124,7 +124,7 @@ export default function Redeem() {
           {state.status === "in" ? (
             <div className="mt-5 space-y-3">
               <p>{t("Angemeldet als", "Signed in as")} <strong className="break-all">{state.user.email}</strong>.</p>
-              <Link to={state.user.admin ? "/admin" : "/anfragen"} className={cn(btn, "block text-center")}>{state.user.admin ? t("Zum Postfach", "Go to inbox") : t("Meine Anfragen", "My requests")}</Link>
+              <Link to={state.user.team ? "/admin" : "/anfragen"} className={cn(btn, "block text-center")}>{state.user.team ? t("Zum Postfach", "Go to inbox") : t("Meine Anfragen", "My requests")}</Link>
               <button type="button" onClick={() => void logout()} className="btn-outline w-full rounded-md px-4 py-2.5 font-semibold">{t("Abmelden", "Sign out")}</button>
             </div>
           ) : sent ? (

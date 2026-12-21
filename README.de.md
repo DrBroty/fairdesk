@@ -49,6 +49,7 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 **Für dein Team**
 
 - 📥 **Postfach** mit Status (offen, beantwortet, geschlossen), Suche und internen Notizen
+- 👥 **Rollen im Team:** Admin, Agent, Lesen, einstellbar im Postfach
 - 💬 **Textbausteine** mit Platzhalter `{name}`
 - 🏷 **Anfrage-Kategorien** selbst einstellen im Postfach (Namen Deutsch + Englisch, Reihenfolge, ausblenden)
 - ✉️ **Mail rein und raus:** Antworten per SMTP, Antworten auf `[#Nummer]` landen in der richtigen Anfrage
@@ -115,7 +116,7 @@ Alles steht in der `.env`. Die wichtigsten:
 |---|:---:|---|
 | `PUBLIC_URL` | ✅ | Adresse deiner Hilfe-Seite |
 | `PRODUCT_NAME` | ✅ | Name deines Produkts, in Titeln und Mails |
-| `SUPPORT_ADMINS` | ✅ | Mail-Adressen des Teams, die sich anmelden dürfen |
+| `SUPPORT_ADMINS` | ✅ | Mail-Adressen deiner Admins. Weitere Personen im Postfach unter *Team* |
 | `SUPPORT_EMAIL` | ✅ | Adresse, an die Kunden schreiben |
 | `EMAIL_SMTP_URL` | ✅ | SMTP-Server für ausgehende Mails |
 | `DATA_KEY`, `DATA_INDEX_KEY` | ✅ | Schlüssel für die Verschlüsselung |
@@ -142,7 +143,6 @@ bun run typecheck
 
 ## 🗺 Geplant
 
-- [ ] Rollen im Team
 - [ ] SLA mit Prioritäten und Fristen
 
 ## 📄 Lizenz

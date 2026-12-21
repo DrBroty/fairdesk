@@ -681,3 +681,97 @@ describe("Kategorien", () => {
     expect((await (await call(`/api/admin/anfragen/${t.id}`, { cookie })).json()).ticket.category).toBe("idee");
   });
 });
+
+describe("Team und Rollen", () => {
+  /** Anmelde-Link für eine beliebige Team-Adresse → Cookie */
+  async function loginAs(email: string) {
+    const before = sent.length;
+    expect((await call("/api/auth/link", { json: { email } })).status).toBe(200);
+    await Bun.sleep(100);
+    const mail = sent.slice(before).find((m) => m.to === email);
+    if (!mail) return null;
+    const res = await call("/api/auth/redeem", { json: { code: mail.text.match(/#code=([\w-]+)/)![1]! } });
+    return { cookie: cookieOf(res), user: await res.json() };
+  }
+  const newTicket = async (email: string) => {
+    const r = await call("/api/anfragen", { json: { subject: "Rollen-Test", body: "Text mit genug Zeichen.", category: "frage", email, form: oldFormToken() } });
+    expect(r.status).toBe(200);
+    return (await r.json()).id as string;
+  };
+
+  test("nur Admins verwalten das Team, Adressen aus der .env sind fest", async () => {
+    const { cookie } = await login();
+    expect((await call("/api/admin/team")).status).toBe(401);
+    expect(await (await call("/api/admin/team", { cookie })).json()).toMatchObject([{ email: ADMIN, role: "admin", fixed: true }]);
+    expect((await call("/api/admin/team", { cookie, json: { email: "kaputt", role: "agent" } })).status).toBe(400);
+    expect((await call("/api/admin/team", { cookie, json: { email: "a@example.test", role: "chef" } })).status).toBe(400);
+    expect((await call("/api/admin/team", { cookie, json: { email: ADMIN.toUpperCase(), role: "viewer" } })).status).toBe(400);
+    expect((await call("/api/admin/team/entfernen", { cookie, json: { email: ADMIN } })).status).toBe(400);
+    expect((await call("/api/admin/team/entfernen", { cookie, json: { email: "niemand@example.test" } })).status).toBe(400);
+  });
+
+  test("Agent: antworten ja, Einstellungen, Team und Löschen nein", async () => {
+    const { cookie } = await login();
+    expect(await loginAs("agent@example.test")).toBeNull();
+    expect((await call("/api/admin/team", { cookie, json: { email: "Agent@Example.test", role: "agent" } })).status).toBe(200);
+    const agent = (await loginAs("agent@example.test"))!;
+    expect(agent.user).toMatchObject({ role: "agent", team: true, admin: false });
+
+    const before = sent.length;
+    const id = await newTicket("rolle1@example.com");
+    await Bun.sleep(100);
+    expect(sent.slice(before).some((m) => m.to === "agent@example.test")).toBe(true);
+
+    const c = agent.cookie;
+    expect((await call("/api/admin/anfragen", { cookie: c })).status).toBe(200);
+    expect((await call(`/api/admin/anfragen/${id}/antworten`, { cookie: c, json: { body: "Hallo!" } })).status).toBe(200);
+    expect((await call(`/api/admin/anfragen/${id}`, { cookie: c, method: "PATCH", json: { status: "closed" } })).status).toBe(200);
+    expect((await call("/api/admin/bausteine", { cookie: c })).status).toBe(200);
+    for (const [path, init] of [
+      ["/api/admin/team", {}],
+      ["/api/admin/team", { json: { email: "agent@example.test", role: "admin" } }],
+      ["/api/admin/team/entfernen", { json: { email: "agent@example.test" } }],
+      ["/api/admin/kategorien", { json: { de: "Neu" } }],
+      ["/api/admin/kategorien/frage", { method: "PATCH", json: { active: false } }],
+      ["/api/admin/bausteine", { json: { title: "x", body: "y" } }],
+      [`/api/admin/anfragen/${id}`, { method: "DELETE" }],
+    ] as const)
+      expect((await call(path, { cookie: c, ...init })).status).toBe(403);
+  });
+
+  test("Lesen: nur ansehen, keine Hinweis-Mails", async () => {
+    const { cookie } = await login();
+    await call("/api/admin/team", { cookie, json: { email: "lesen@example.test", role: "viewer" } });
+    const { cookie: c } = (await loginAs("lesen@example.test"))!;
+    const before = sent.length;
+    const id = await newTicket("rolle2@example.com");
+    await Bun.sleep(100);
+    expect(sent.slice(before).some((m) => m.to === "lesen@example.test")).toBe(false);
+    expect((await call(`/api/admin/anfragen/${id}`, { cookie: c })).status).toBe(200);
+    expect((await call(`/api/admin/anfragen/${id}/antworten`, { cookie: c, json: { body: "Hallo!" } })).status).toBe(403);
+    expect((await call(`/api/admin/anfragen/${id}/antworten`, { cookie: c, json: { body: "Notiz", note: true } })).status).toBe(403);
+    expect((await call(`/api/admin/anfragen/${id}`, { cookie: c, method: "PATCH", json: { status: "closed" } })).status).toBe(403);
+  });
+
+  test("Rolle ändern und Entfernen gelten sofort", async () => {
+    const { cookie } = await login();
+    const { cookie: c } = (await loginAs("agent@example.test"))!;
+    await call("/api/admin/team", { cookie, json: { email: "agent@example.test", role: "admin" } });
+    expect((await call("/api/admin/team", { cookie: c })).status).toBe(200);
+    await call("/api/admin/team", { cookie, json: { email: "agent@example.test", role: "viewer" } });
+    expect((await call("/api/admin/team", { cookie: c })).status).toBe(403);
+    expect((await call("/api/admin/team/entfernen", { cookie, json: { email: "agent@example.test" } })).status).toBe(200);
+    expect((await call("/api/admin/anfragen", { cookie: c })).status).toBe(401);
+    expect(await loginAs("agent@example.test")).toBeNull();
+    // wieder aufgenommen: die alte Sitzung lebt nicht wieder auf
+    await call("/api/admin/team", { cookie, json: { email: "agent@example.test", role: "agent" } });
+    expect((await call("/api/admin/anfragen", { cookie: c })).status).toBe(401);
+  });
+
+  test("Kunden kommen nicht ins Postfach", async () => {
+    await newTicket("rolle3@example.com");
+    const k = (await loginAs("rolle3@example.com"))!;
+    expect(k.user).toMatchObject({ role: null, team: false, admin: false });
+    expect((await call("/api/admin/anfragen", { cookie: k.cookie })).status).toBe(403);
+  });
+});

@@ -49,6 +49,7 @@ Fairdesk is the opposite: **one small app on your own server**, with the data en
 **For your team**
 
 - 📥 **Inbox** with status (open, answered, closed), search and internal notes
+- 👥 **Team roles:** admin, agent, read only, managed in the inbox
 - 💬 **Canned replies** with `{name}` placeholder
 - 🏷 **Request categories** you set up yourself in the inbox (German + English names, order, hide)
 - ✉️ **Email in and out:** answers go out via SMTP, replies to `[#number]` land in the right request
@@ -115,7 +116,7 @@ Everything is set in `.env`. The most important settings:
 |---|:---:|---|
 | `PUBLIC_URL` | ✅ | Address of your help center |
 | `PRODUCT_NAME` | ✅ | Name of your product, shown in titles and mails |
-| `SUPPORT_ADMINS` | ✅ | Team email addresses that may sign in |
+| `SUPPORT_ADMINS` | ✅ | Email addresses of your admins. Add more people in the inbox under *Team* |
 | `SUPPORT_EMAIL` | ✅ | Address customers write to |
 | `EMAIL_SMTP_URL` | ✅ | SMTP server for outgoing mail |
 | `DATA_KEY`, `DATA_INDEX_KEY` | ✅ | Encryption keys |
@@ -153,7 +154,6 @@ docs/           Self-hosting and encryption
 ## 🗺 Roadmap
 
 - [ ] English code comments
-- [ ] Team roles
 - [ ] SLA with priorities and deadlines
 
 ## 🤝 Contributing

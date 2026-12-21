@@ -1,4 +1,4 @@
-import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, Tags, ThumbsUp, Trash2, UserRound } from "lucide-react";
+import { ChevronLeft, ExternalLink, Hash, Inbox, Lock, Mail, MessageSquareText, MessagesSquare, RotateCcw, Search, Send, Tags, ThumbsUp, Trash2, UserRound, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { categoryLabel, useCategories } from "@/utils/categories";
 import { ask } from "@/components/confirm";
 import { ReplyBox, Thread, type Msg } from "@/components/thread";
 import { api } from "@/utils/api";
-import { useAuth } from "@/utils/auth";
+import { useAuth, useMaybeUser } from "@/utils/auth";
 import { longDate, shortDate } from "@/utils/date";
 import { LANG, t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
@@ -70,6 +70,7 @@ function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => vo
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Snippet[] | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const admin = useMaybeUser()?.admin;
 
   useEffect(() => {
     if (!open) return;
@@ -115,26 +116,37 @@ function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => vo
               ))}
             </ul>
           )}
-          <Link to="/admin/bausteine" className="block border-t border-border px-4 py-2.5 text-[15px] font-medium text-blue underline underline-offset-2 hover:bg-secondary">
-            {t("Bausteine verwalten", "Manage canned replies")}
-          </Link>
+          {admin && (
+            <Link to="/admin/bausteine" className="block border-t border-border px-4 py-2.5 text-[15px] font-medium text-blue underline underline-offset-2 hover:bg-secondary">
+              {t("Bausteine verwalten", "Manage canned replies")}
+            </Link>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-/** Kleine Leiste über der Liste: Textbausteine, Kategorien, Artikel-Feedback */
+/** Kleine Leiste über der Liste. Einstellungen sieht nur, wer sie ändern darf (Admin). */
 export function AdminTools() {
+  const admin = useMaybeUser()?.admin;
+  const link = "btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium";
   return (
     <div className="flex flex-wrap gap-2">
-      <Link to="/admin/bausteine" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
-        <MessageSquareText className="size-4" /> {t("Textbausteine", "Canned replies")}
-      </Link>
-      <Link to="/admin/kategorien" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
-        <Tags className="size-4" /> {t("Kategorien", "Categories")}
-      </Link>
-      <Link to="/admin/artikel" className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
+      {admin && (
+        <>
+          <Link to="/admin/bausteine" className={link}>
+            <MessageSquareText className="size-4" /> {t("Textbausteine", "Canned replies")}
+          </Link>
+          <Link to="/admin/kategorien" className={link}>
+            <Tags className="size-4" /> {t("Kategorien", "Categories")}
+          </Link>
+          <Link to="/admin/team" className={link}>
+            <Users className="size-4" /> {t("Team", "Team")}
+          </Link>
+        </>
+      )}
+      <Link to="/admin/artikel" className={link}>
         <ThumbsUp className="size-4" /> {t("Artikel-Feedback", "Article feedback")}
       </Link>
     </div>
@@ -234,6 +246,8 @@ function List({ activeId, filter, setFilter, q, setQ, reloadKey }: { activeId?: 
 function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
   const navigate = useNavigate();
   const categories = useCategories();
+  const user = useMaybeUser();
+  const canAnswer = user?.role === "admin" || user?.role === "agent";
   const [data, setData] = useState<Detail | null>(null);
   const [note, setNote] = useState(false);
 
@@ -337,13 +351,13 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
         <div className="min-w-0 space-y-2">
           <label className="flex items-center gap-2">
             <span className="w-16 shrink-0 text-sm text-muted-foreground">{t("Thema", "Topic")}</span>
-            <select value={tk.category} onChange={(e) => void patch({ category: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
+            <select value={tk.category} disabled={!canAnswer} onChange={(e) => void patch({ category: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
               {categories.filter((c) => c.active || c.id === tk.category).map((c) => <option key={c.id} value={c.id}>{categoryLabel(categories, c.id)}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2">
             <span className="w-16 shrink-0 text-sm text-muted-foreground">Status</span>
-            <select value={tk.status} onChange={(e) => void patch({ status: e.target.value as Status })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
+            <select value={tk.status} disabled={!canAnswer} onChange={(e) => void patch({ status: e.target.value as Status })} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5">
               <option value="open">{t("Offen", "Open")}</option>
               <option value="answered">{t("Beantwortet", "Answered")}</option>
               <option value="closed">{t("Geschlossen", "Closed")}</option>
@@ -362,61 +376,69 @@ function TicketView({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Thread messages={data.messages} admin customerName={tk.name || tk.email} />
       </div>
 
-      <div className="mt-6">
-        <ReplyBox onSend={(text) => send(text)} placeholder={note ? t("Interne Notiz (sieht nur der Support) …", "Internal note (only support sees it) …") : t("Antwort an die Person …", "Answer to the person …")} sendLabel={note ? t("Notiz speichern", "Save note") : t("Senden", "Send")}>
-          {(text, clear, busy, setBusy, insert) => (
-            <>
-              <button
-                type="button"
-                onClick={() => setNote((n) => !n)}
-                aria-pressed={note}
-                className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-medium", note ? "border border-transparent bg-orange text-black" : "btn-outline")}
-              >
-                <Lock className="size-4" /> {t("Notiz", "Note")}
-              </button>
-              <div className="mr-auto">
-                <SnippetMenu name={tk.name} insert={insert} />
-              </div>
-              {!note && (
-                <button
-                  type="button"
-                  disabled={!text.trim() || busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    if (await send(text, true)) clear();
-                    setBusy(false);
-                  }}
-                  className="flex items-center gap-1.5 btn-secondary rounded-md px-4 py-2 font-semibold disabled:opacity-50"
-                >
-                  <Send className="size-4" /> {t("Senden & schließen", "Send & close")}
-                </button>
+      {canAnswer ? (
+        <>
+          <div className="mt-6">
+            <ReplyBox onSend={(text) => send(text)} placeholder={note ? t("Interne Notiz (sieht nur der Support) …", "Internal note (only support sees it) …") : t("Antwort an die Person …", "Answer to the person …")} sendLabel={note ? t("Notiz speichern", "Save note") : t("Senden", "Send")}>
+              {(text, clear, busy, setBusy, insert) => (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setNote((n) => !n)}
+                    aria-pressed={note}
+                    className={cn("flex items-center gap-1.5 rounded-md px-3 py-2 text-[15px] font-medium", note ? "border border-transparent bg-orange text-black" : "btn-outline")}
+                  >
+                    <Lock className="size-4" /> {t("Notiz", "Note")}
+                  </button>
+                  <div className="mr-auto">
+                    <SnippetMenu name={tk.name} insert={insert} />
+                  </div>
+                  {!note && (
+                    <button
+                      type="button"
+                      disabled={!text.trim() || busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        if (await send(text, true)) clear();
+                        setBusy(false);
+                      }}
+                      className="flex items-center gap-1.5 btn-secondary rounded-md px-4 py-2 font-semibold disabled:opacity-50"
+                    >
+                      <Send className="size-4" /> {t("Senden & schließen", "Send & close")}
+                    </button>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </ReplyBox>
-        <p className="mt-2 px-1 text-sm text-muted-foreground">
-          {note
-            ? t("Notizen gehen nicht raus.", "Notes are never sent.")
-            : tk.source === "discord"
-              ? t("Geht in den privaten Discord-Thread. Antworten dort landen wieder hier.", "Goes to the private Discord thread. Answers there land here again.")
-              : t(`Geht als Mail an ${tk.email}. Antworten darauf landen wieder hier.`, `Goes by email to ${tk.email}. Replies land here again.`)}
-        </p>
-      </div>
+            </ReplyBox>
+            <p className="mt-2 px-1 text-sm text-muted-foreground">
+              {note
+                ? t("Notizen gehen nicht raus.", "Notes are never sent.")
+                : tk.source === "discord"
+                  ? t("Geht in den privaten Discord-Thread. Antworten dort landen wieder hier.", "Goes to the private Discord thread. Answers there land here again.")
+                  : t(`Geht als Mail an ${tk.email}. Antworten darauf landen wieder hier.`, `Goes by email to ${tk.email}. Replies land here again.`)}
+            </p>
+          </div>
 
-      <div className="mt-8 flex flex-wrap gap-2 border-t border-border pt-4">
-        {tk.status === "closed" ? (
-          <button type="button" onClick={() => void patch({ status: "open" })} className="flex items-center gap-1.5 btn-secondary rounded-md px-3 py-2 font-medium">
-            <RotateCcw className="size-4" /> {t("Wieder öffnen", "Reopen")}
-          </button>
-        ) : (
-          <button type="button" onClick={() => void patch({ status: "closed" })} className="flex items-center gap-1.5 btn-secondary rounded-md px-3 py-2 font-medium">
-            {t("Schließen ohne Antwort", "Close without answer")}
-          </button>
-        )}
-        <button type="button" onClick={() => void remove()} className="ml-auto flex items-center gap-1.5 btn-danger rounded-md px-3 py-2 font-medium">
-          <Trash2 className="size-4" /> {t("Löschen (Spam)", "Delete (spam)")}
-        </button>
-      </div>
+          <div className="mt-8 flex flex-wrap gap-2 border-t border-border pt-4">
+            {tk.status === "closed" ? (
+              <button type="button" onClick={() => void patch({ status: "open" })} className="flex items-center gap-1.5 btn-secondary rounded-md px-3 py-2 font-medium">
+                <RotateCcw className="size-4" /> {t("Wieder öffnen", "Reopen")}
+              </button>
+            ) : (
+              <button type="button" onClick={() => void patch({ status: "closed" })} className="flex items-center gap-1.5 btn-secondary rounded-md px-3 py-2 font-medium">
+                {t("Schließen ohne Antwort", "Close without answer")}
+              </button>
+            )}
+            {user?.admin && (
+              <button type="button" onClick={() => void remove()} className="ml-auto flex items-center gap-1.5 btn-danger rounded-md px-3 py-2 font-medium">
+                <Trash2 className="size-4" /> {t("Löschen (Spam)", "Delete (spam)")}
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="mt-6 rounded-xl border border-border p-4 text-[15px] text-muted-foreground">{t("Du kannst Anfragen ansehen, aber nicht beantworten.", "You can view requests but not answer them.")}</p>
+      )}
     </div>
   );
 }
@@ -427,13 +449,12 @@ export default function Admin() {
   const [filter, setFilter] = useState<Filter>("open");
   const [q, setQ] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
-  const isAdmin = state.status === "in" && state.user.admin;
   useEffect(() => {
     if (!id) document.title = t("Support-Postfach", "Support inbox");
   }, [id]);
 
   if (state.status === "loading") return <Spinner />;
-  if (state.status !== "in" || !state.user.admin) {
+  if (state.status !== "in" || !state.user.team) {
     return (
       <div className="flex min-h-full flex-col">
         <Header />

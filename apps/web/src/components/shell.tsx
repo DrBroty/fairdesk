@@ -57,7 +57,7 @@ export function Header() {
         <nav className="hidden items-center gap-1 md:flex">
           <NavLink to="/" end className={navLink}>{t("Hilfe", "Help")}</NavLink>
           <NavLink to="/anfragen" className={navLink}>{t("Meine Anfragen", "My requests")}</NavLink>
-          {user?.admin && <NavLink to="/admin" className={navLink}>{t("Postfach", "Inbox")}</NavLink>}
+          {user?.team && <NavLink to="/admin" className={navLink}>{t("Postfach", "Inbox")}</NavLink>}
         </nav>
         <div className="flex-1" />
         <Link

@@ -22,6 +22,10 @@ const EN: Record<string, string> = {
   "Das ging sehr schnell. Bitte kurz warten und noch einmal senden.": "That was very fast. Please wait a moment and send again.",
   "Der Link gilt nicht mehr. Bitte einen neuen anfordern.": "This link no longer works. Please request a new one.",
   "Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.": "This link does not work. Please check that it is complete.",
+  "Dafür fehlt dir die Berechtigung.": "You do not have permission for that.",
+  "Diese Adresse steht in SUPPORT_ADMINS und ist immer Admin.": "This address is in SUPPORT_ADMINS and is always an admin.",
+  "Diese Person ist nicht im Team.": "This person is not on the team.",
+  "Diese Rolle gibt es nicht.": "This role does not exist.",
   "Ein Anhang ist leer.": "An attachment is empty.",
   "Ein Anhang ist zu groß (höchstens 5 MB).": "An attachment is too large (at most 5 MB).",
   "Falscher Schlüssel.": "Wrong key.",
@@ -51,6 +55,7 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Bitte höchstens (\d+) Links\.$/, (m) => `Please use at most ${m[1]} links.`],
   [/^Höchstens (\d+) sichtbare Kategorien\.$/, (m) => `At most ${m[1]} visible categories.`],
   [/^Höchstens (\d+) Anhänge\.$/, (m) => `At most ${m[1]} attachments.`],
+  [/^Höchstens (\d+) Personen im Team\.$/, (m) => `At most ${m[1]} people on the team.`],
   [/^Höchstens (\d+) Textbausteine\.$/, (m) => `At most ${m[1]} canned replies.`],
 ];
 

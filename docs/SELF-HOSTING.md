@@ -43,6 +43,18 @@ Open `https://support.example.com/anmelden`, enter an address from `SUPPORT_ADMI
 Anyone removed from `SUPPORT_ADMINS` loses access immediately.
 Customers can sign in the same way to see all their requests (only addresses that already have a request get a link).
 
+### Team and roles
+
+Admins add more people in the inbox under **Team** (`/admin/team`). Changes apply immediately.
+
+| Role | May |
+|---|---|
+| Admin | everything, including team, categories, canned replies and deleting requests |
+| Agent | read and answer requests, write notes, change status and topic |
+| Read only | read requests and article feedback |
+
+Addresses in `SUPPORT_ADMINS` are always admins and cannot be changed in the app, so you cannot lock yourself out. New people get no email: they sign in with their address. Admins and agents get notification mails, read only does not.
+
 ### Sign in with Google, GitHub or OIDC (optional)
 
 Off by default. Each provider you configure adds a button on `/anmelden`. The rule stays the same as for the mail link: team addresses from `SUPPORT_ADMINS` get the inbox, other addresses only get in if they already have a request. Only an address the provider has **verified** counts. The flow uses Authorization Code with PKCE and a `state` cookie.

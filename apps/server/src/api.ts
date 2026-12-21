@@ -12,6 +12,7 @@ import { callback as oauthCallback, clearStateCookie, loginProviders, OAUTH_COOK
 import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
 import { allCategories, isKnownCategory, orderCategories, pickCategory, saveCategory, setCategoryActive } from "./categories";
 import { statusInfo } from "./status";
+import { allowed, isRole, listTeam, removeMember, saveMember } from "./team";
 import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
 import {
   addMessage, adminList, cleanBody, counts, createTicket, getTicket, looksLikeEmail, MAX_NAME, MAX_SUBJECT,
@@ -129,7 +130,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return new Response(null, {
       status: 302,
       headers: [
-        ["location", withRole(user).admin ? "/admin" : "/anfragen"],
+        ["location", user.role ? "/admin" : "/anfragen"],
         ["set-cookie", sessionCookie(token, config.sessionMs)],
         ["set-cookie", clearStateCookie()],
         ["cache-control", "no-store"],
@@ -259,7 +260,8 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
 
   // ab hier nur Support
   if (path.startsWith("/api/admin/")) {
-    if (!withRole(user).admin) return err("Nur für den Support.", 403);
+    if (!user.role) return err("Nur für den Support.", 403);
+    if (!allowed(user.role, method, path)) return err("Dafür fehlt dir die Berechtigung.", 403);
     return handleAdmin(req, url, user);
   }
 
@@ -321,6 +323,21 @@ async function customerReply(t: Ticket, name: string, raw: unknown): Promise<Res
 async function handleAdmin(req: Request, url: URL, user: User): Promise<Response> {
   const path = url.pathname;
   const method = req.method;
+
+  // Team und Rollen (nur Admins, siehe allowed() in team.ts)
+  if (path === "/api/admin/team" && method === "GET") return json(await listTeam());
+  if ((path === "/api/admin/team" || path === "/api/admin/team/entfernen") && method === "POST") {
+    const data = await body<{ email?: unknown; role?: unknown }>(req, 2_000);
+    const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
+    if (!looksLikeEmail(email)) return err("Bitte eine gültige Mail-Adresse eingeben.", 400);
+    if (path.endsWith("/entfernen")) {
+      const e = await removeMember(email);
+      return e ? err(e, 400) : json({ ok: true });
+    }
+    if (!isRole(data?.role)) return err("Diese Rolle gibt es nicht.", 400);
+    const e = await saveMember(email, data.role);
+    return e ? err(e, 400) : json({ ok: true });
+  }
 
   // Kategorien („Thema“ im Formular)
   if (path === "/api/admin/kategorien" && method === "GET") {

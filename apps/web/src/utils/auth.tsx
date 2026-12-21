@@ -5,7 +5,11 @@ export interface User {
   id: string;
   username: string;
   email: string;
-  /** darf Anfragen beantworten (nur Support-Mitarbeiter können sich anmelden) */
+  /** Rolle im Team (Rechte prüft der Server, team.ts), null = Kunde */
+  role: "admin" | "agent" | "viewer" | null;
+  /** darf ins Postfach */
+  team: boolean;
+  /** darf alles: Team, Kategorien, Textbausteine, löschen */
   admin: boolean;
 }
 
