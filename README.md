@@ -8,7 +8,7 @@
 
 Help articles · "Report a problem" · team inbox · encrypted at rest · no tracking
 
-[Features](#-features) · [Quick start](#-quick-start) · [Configuration](#%EF%B8%8F-configuration) · [Development](#-development) · [Roadmap](#-roadmap) · [Deutsch](./README.de.md)
+[Features](#-features) · [Quick start](#-quick-start) · [Configuration](#%EF%B8%8F-configuration) · [Development](#-development) · [Deutsch](./README.de.md)
 
 <br>
 
@@ -151,10 +151,6 @@ content/        Help articles in Markdown (de, en)
 deploy/         Optional Cloudflare email worker for incoming mail
 docs/           Self-hosting and encryption
 ```
-
-## 🗺 Roadmap
-
-- [ ] English code comments
 
 ## 🤝 Contributing
 

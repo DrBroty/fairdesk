@@ -1,5 +1,5 @@
-// Englische Fassung der Fehlermeldungen der API. err() (http-util.ts) schickt beide mit: { error, errorEn }.
-// Die Web-App zeigt errorEn, wenn die Seite auf Englisch ist. Neue Meldung = hier eintragen (Test prüft das).
+// English versions of the API's error messages. err() (http-util.ts) sends both: { error, errorEn }.
+// The web app shows errorEn when the page is in English. New message = add it here (a test checks this).
 const EN: Record<string, string> = {
   "Anfrage gibt es nicht.": "This request does not exist.",
   "Anhänge kaputt.": "Attachments are broken.",
@@ -55,7 +55,7 @@ const EN: Record<string, string> = {
   "„Etwas anderes“ bleibt immer da (für Mails und unbekannte Themen).": "“Something else” always stays (for mail and unknown topics).",
 };
 
-/** Meldungen mit Zahl */
+/** messages with a number */
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Bitte höchstens (\d+) Links\.$/, (m) => `Please use at most ${m[1]} links.`],
   [/^Höchstens (\d+) sichtbare Kategorien\.$/, (m) => `At most ${m[1]} visible categories.`],
@@ -64,7 +64,7 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Höchstens (\d+) Textbausteine\.$/, (m) => `At most ${m[1]} canned replies.`],
 ];
 
-/** englische Meldung, sonst undefined (dann zeigt die App die deutsche) */
+/** English message, otherwise undefined (the app then shows the German one) */
 export function errorEn(de: string): string | undefined {
   if (EN[de]) return EN[de];
   for (const [re, f] of PATTERNS) {
@@ -74,5 +74,5 @@ export function errorEn(de: string): string | undefined {
   return undefined;
 }
 
-/** nur für Tests: alle bekannten deutschen Meldungen */
+/** for tests only: all known German messages */
 export const knownErrors = () => Object.keys(EN);

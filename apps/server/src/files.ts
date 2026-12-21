@@ -1,6 +1,6 @@
-// Anhänge bei „Problem melden“: Bilder (PNG, JPG, WebP, GIF) und PDF. In Postgres (im Backup), kein fremder Dienst.
-// Adresse /api/dateien/<key>: key ist zufällig (32 Byte) und steht nur in Anfragen, die man sehen darf.
-// Typ wird an den ersten Bytes geprüft, nicht am Namen. SVG/HTML gehen nie (könnten Skripte enthalten).
+// Attachments from "Report a problem": images (PNG, JPG, WebP, GIF) and PDF. Stored in Postgres (in the backup), no third-party service.
+// Address /api/dateien/<key>: key is random (32 bytes) and only appears in requests you may see.
+// The type is checked by the first bytes, not the name. SVG/HTML never pass (they could contain scripts).
 import { randomToken } from "./crypto";
 import { decryptBytes, decryptField, encryptBytes, encryptField, currentVersion } from "./datacrypt";
 import { sql } from "./db";
@@ -12,7 +12,7 @@ export const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 export interface NewFile { name: string; type: string; data: Uint8Array }
 export interface FileInfo { key: string; name: string; type: string; size: number }
 
-/** echter Typ aus den ersten Bytes, sonst null */
+/** real type from the first bytes, otherwise null */
 export function sniffType(b: Uint8Array): string | null {
   const s = (i: number, str: string) => [...str].every((c, j) => b[i + j] === c.charCodeAt(0));
   if (b.length >= 8 && b[0] === 0x89 && s(1, "PNG")) return "image/png";
@@ -25,7 +25,7 @@ export function sniffType(b: Uint8Array): string | null {
 
 const cleanName = (n: string) => n.replace(/[\u0000-\u001f\u007f/\\"<>:|?*]+/g, "_").trim().slice(0, 100) || "datei";
 
-/** Anhänge aus dem Formular ({ name, data: base64 }) prüfen. Fehlertext oder Liste */
+/** Check attachments from the form ({ name, data: base64 }). Error text or list */
 export function parseFiles(raw: unknown): { error: string } | { files: NewFile[] } {
   if (raw === undefined || raw === null) return { files: [] };
   if (!Array.isArray(raw)) return { error: "Anhänge kaputt." };
@@ -63,7 +63,7 @@ export async function saveFiles(ticketId: string, messageId: string, files: NewF
   }
 }
 
-/** Anhänge je Nachricht einer Anfrage */
+/** attachments per message of a request */
 export async function filesOf(ticketId: string): Promise<Map<string, FileInfo[]>> {
   const rows = (await sql`
     SELECT id, message_id, key, name, type, size, enc_v FROM support.files WHERE ticket_id = ${ticketId} ORDER BY created_at`) as (FileInfo & { id: string; message_id: string; enc_v: number })[];

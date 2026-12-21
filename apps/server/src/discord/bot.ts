@@ -1,7 +1,7 @@
-// Tickets aus Discord (optional, nur mit DISCORD_BOT_TOKEN): eingebauter Bot, kein eigener Dienst nötig.
-// Ablauf: Knopf „Ticket öffnen“ im Kanal DISCORD_TICKET_CHANNEL → Formular → privater Thread (nur Person + Team).
-// Nachrichten im Thread landen in der Anfrage (source = discord), Antworten aus dem Postfach gehen in den Thread.
-// Schließen/Wieder öffnen geht in beide Richtungen. Alles über das Gateway (keine öffentliche Interactions-URL nötig).
+// Tickets from Discord (optional, only with DISCORD_BOT_TOKEN): built-in bot, no separate service needed.
+// Flow: "Open ticket" button in the channel DISCORD_TICKET_CHANNEL → form → private thread (only the person + team).
+// Messages in the thread land in the request (source = discord), answers from the inbox go to the thread.
+// Closing/reopening works in both directions. Everything runs over the gateway (no public interactions URL needed).
 import { activeCategories, MAX_ACTIVE, pickCategory } from "../categories";
 import { config } from "../config";
 import { sql } from "../db";
@@ -14,11 +14,11 @@ import { makeRest, type Rest } from "./rest";
 const OPEN = "fairdesk:open";
 const FORM = "fairdesk:form";
 const CLOSE = "fairdesk:close";
-/** Nachrichten pro Ticket und Tag aus Discord (Schutz vor Fluten) */
+/** messages per ticket and day from Discord (flood protection) */
 export const MAX_PER_DAY = 200;
 const SNOWFLAKE = /^\d{5,25}$/;
 const COLOR = 0x0f766e;
-/** Embed-Beschreibung: höchstens 4096 Zeichen */
+/** embed description: at most 4096 characters */
 const MAX_PART = 4000;
 
 type Lang = "de" | "en";
@@ -82,7 +82,7 @@ type MessageEvent = {
   attachments?: { filename?: string }[];
 };
 
-/** Text in Stücke für Discord, möglichst an Zeilenenden */
+/** split text into chunks for Discord, at line ends if possible */
 export function split(text: string, max = MAX_PART): string[] {
   const out: string[] = [];
   let rest = text.trim();
@@ -96,7 +96,7 @@ export function split(text: string, max = MAX_PART): string[] {
   return out;
 }
 
-/** Werte aus einem abgeschickten Formular (Label → Komponente), egal wie tief verschachtelt */
+/** values from a submitted form (label → component), however deeply nested */
 export function formValues(components: unknown[] | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   const walk = (c: unknown) => {
@@ -117,7 +117,7 @@ const displayName = (u: User | undefined, nick?: string | null) => oneLine(nick 
 
 export class DiscordBot {
   appId = "";
-  private threads = new Map<string, string>(); // Thread → Anfrage-ID
+  private threads = new Map<string, string>(); // thread → request ID
   readonly t: (typeof TEXT)[Lang];
 
   constructor(
@@ -136,9 +136,9 @@ export class DiscordBot {
     else if (e.t === "THREAD_UPDATE") await this.threadUpdate(e.d as { id?: string; thread_metadata?: { archived?: boolean; locked?: boolean } });
   }
 
-  // ---------- Knopf im Ticket-Kanal ----------
+  // ---------- button in the ticket channel ----------
 
-  /** Nachricht mit „Ticket öffnen“ im Kanal, einmal. Gemerkt in support.discord_state. */
+  /** Message with "Open ticket" in the channel, once. Remembered in support.discord_state. */
   async ensurePanel() {
     if (!SNOWFLAKE.test(this.o.channel)) return;
     const key = `panel:${this.o.channel}`;
@@ -149,7 +149,7 @@ export class DiscordBot {
         await this.rest("GET", `/channels/${this.o.channel}/messages/${id}`);
         return;
       } catch {
-        /* gelöscht: neu posten */
+        /* deleted: post again */
       }
     }
     const msg = (await this.rest("POST", `/channels/${this.o.channel}/messages`, {
@@ -160,7 +160,7 @@ export class DiscordBot {
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   }
 
-  // ---------- Knöpfe und Formular ----------
+  // ---------- buttons and form ----------
 
   private reply(i: Interaction, type: number, data?: unknown) {
     return this.rest("POST", `/interactions/${i.id}/${i.token}/callback`, data === undefined ? { type } : { type, data });
@@ -212,7 +212,7 @@ export class DiscordBot {
       if (existing) return void (await this.editReply(i, this.t.already(existing)));
       const thread = (await this.rest("POST", `/channels/${this.o.channel}/threads`, {
         name: `${name} · ${subject}`.slice(0, 100),
-        type: 12, // privater Thread
+        type: 12, // private thread
         invitable: false,
         auto_archive_duration: 10080,
       })) as { id: string };
@@ -244,7 +244,7 @@ export class DiscordBot {
     }
   }
 
-  // ---------- Nachrichten und Thread-Änderungen ----------
+  // ---------- messages and thread changes ----------
 
   async message(d: MessageEvent) {
     if (!d.channel_id || !d.author || d.author.bot || d.webhook_id) return;
@@ -259,11 +259,11 @@ export class DiscordBot {
     if ((c as { n: number }).n >= MAX_PER_DAY) return;
     const team = !!this.o.teamRole && (d.member?.roles ?? []).includes(this.o.teamRole);
     await addMessage(t, { author: team ? "support" : "customer", userId: null, authorName: displayName(d.author, d.member?.nick), body: text, via: "discord" });
-    // Hinweis an den Support nur, wenn die Anfrage vorher nicht schon offen war
+    // notify the team only if the request was not already open
     if (!team && t.status !== "open") void notifyAdmins(t, text, false);
   }
 
-  /** Team sperrt/entsperrt den Thread von Hand. Nur archiviert (nach Inaktivität) zählt nicht als geschlossen. */
+  /** The team locks/unlocks the thread by hand. Only archived (after inactivity) does not count as closed. */
   async threadUpdate(d: { id?: string; thread_metadata?: { archived?: boolean; locked?: boolean } }) {
     const m = d.thread_metadata;
     if (!d.id || !m) return;
@@ -277,9 +277,9 @@ export class DiscordBot {
     }
   }
 
-  // ---------- aus dem Postfach ----------
+  // ---------- from the inbox ----------
 
-  /** Antwort, Schließen oder Wieder öffnen in den Thread. Der Status in der DB ist vorher schon gesetzt. */
+  /** Answer, close or reopen in the thread. The status in the database is already set. */
   async fromInbox(ticket: Ticket, p: { text?: string; close?: boolean; reopen?: boolean; wasClosed?: boolean; agent?: string }) {
     const thread = await this.threadOf(ticket.id);
     if (!thread) return false;
@@ -308,7 +308,7 @@ export class DiscordBot {
     return true;
   }
 
-  // ---------- Hilfen ----------
+  // ---------- helpers ----------
 
   private async ticketOf(thread: string): Promise<Ticket | null> {
     let id = this.threads.get(thread);
@@ -326,7 +326,7 @@ export class DiscordBot {
     return (r as { discord_thread?: string | null } | undefined)?.discord_thread ?? null;
   }
 
-  /** offenes Ticket dieser Person (ein Ticket gleichzeitig) */
+  /** this person's open ticket (one ticket at a time) */
   private async openThreadOf(userId: string): Promise<string | null> {
     const [r] = await sql`
       SELECT discord_thread FROM support.tickets
@@ -336,7 +336,7 @@ export class DiscordBot {
   }
 }
 
-// ---------- Start (main.ts) und Aufruf aus dem Postfach (api.ts) ----------
+// ---------- start (main.ts) and calls from the inbox (api.ts) ----------
 
 let bot: DiscordBot | null = null;
 let gateway: Gateway | null = null;
@@ -361,7 +361,7 @@ export function startDiscord() {
 
 export const discordConnected = () => !!gateway?.verbunden;
 
-/** Antwort/Status aus dem Postfach nach Discord. Wirft nie. */
+/** Send an answer/status from the inbox to Discord. Never throws. */
 export async function toDiscord(ticket: Ticket, p: Parameters<DiscordBot["fromInbox"]>[1], b: DiscordBot | null = bot): Promise<boolean> {
   if (!b || ticket.source !== "discord") return false;
   try {

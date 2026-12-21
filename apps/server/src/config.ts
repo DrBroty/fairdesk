@@ -14,61 +14,61 @@ export const config = {
   productName: (process.env.PRODUCT_NAME || "Fairdesk").trim(),
   /** One sentence for search engines and the start page */
   productDescription: (process.env.PRODUCT_DESCRIPTION || "").trim(),
-  /** eigene Adresse, z. B. https://support.example.com (Origin-Prüfung, Cookies, Links in Mails) */
+  /** own address, e.g. https://support.example.com (Origin check, cookies, links in mails) */
   publicUrl: url(process.env.PUBLIC_URL, "http://localhost:3300"),
   /** Your app (links from articles via @app/…). Empty = such links are dropped */
   appUrl: url(process.env.APP_URL, ""),
-  /** Statusseite (Link in der Fußzeile und im Störungs-Banner) */
+  /** Status page (link in the footer and in the outage banner) */
   statusUrl: url(process.env.STATUS_URL, ""),
-  /** Impressum und Datenschutz (Fußzeile). Leer = Link fehlt */
+  /** Imprint and privacy policy (footer). Empty = no link */
   imprintUrl: url(process.env.IMPRINT_URL, ""),
   privacyUrl: url(process.env.PRIVACY_URL, ""),
-  /** Link "Quellcode" in der Fußzeile (AGPL-3.0, Abschnitt 13). Eigene Änderungen = eigenes Repo eintragen */
+  /** "Source code" link in the footer (AGPL-3.0, section 13). If you change the code, enter your own repo */
   sourceUrl: url(process.env.SOURCE_URL, "https://github.com/DrBroty/fairdesk"),
-  /** Daten fürs Störungs-Banner: Kuma-Seite in der Form https://host/status/<slug>. Leer = kein Banner */
+  /** Data for the outage banner: Kuma page in the form https://host/status/<slug>. Empty = no banner */
   statusSource: url(process.env.STATUS_SOURCE, ""),
-  /** Störungs-Banner: nur Gruppen der Statusseite, deren Name das enthält. Leer = alle Gruppen dieser Seite */
+  /** Outage banner: only status page groups whose name contains this. Empty = all groups of that page */
   statusGroup: (process.env.STATUS_GROUP || "").trim(),
-  /** Erinnerung an offene Anfragen ohne Antwort nach so vielen Stunden (Sammel-Mail an Admins). 0 = aus */
+  /** Reminder about open requests without an answer after this many hours (one mail to the team). 0 = off */
   remindHours: Math.max(0, Number(process.env.SUPPORT_REMIND_HOURS ?? 48) || 0),
-  /** Adresse, von der Antworten kommen und an die Kunden antworten */
+  /** Address that answers come from and that customers write to */
   supportEmail: (process.env.SUPPORT_EMAIL || "support@example.com").toLowerCase(),
-  /** Absender-Zeile der Mails. Leer = "<PRODUCT_NAME> Support <SUPPORT_EMAIL>" */
+  /** Sender line of the mails. Empty = "<PRODUCT_NAME> Support <SUPPORT_EMAIL>" */
   mailFrom: process.env.MAIL_FROM || "",
-  /** Mailversand (nodemailer), z. B. smtps://user:pass@smtp.example.com:465. Leer = Mails nur im Log */
+  /** Outgoing mail (nodemailer), e.g. smtps://user:pass@smtp.example.com:465. Empty = mails only go to the log */
   smtpUrl: process.env.EMAIL_SMTP_URL || "",
-  /** Schlüssel für Mail-Eingang (/api/intern/mail), mind. 32 Zeichen. Gleicher Wert im Mail-Worker (deploy/email-worker.js) */
+  /** Key for incoming mail (/api/intern/mail), at least 32 characters. Same value in the mail worker (deploy/email-worker.js) */
   internSecret: process.env.INTERN_SECRET || "",
-  /** Wer Anfragen sieht und beantwortet: E-Mail-Adressen, mit Komma getrennt. Anmeldung per Link an diese Adresse */
+  /** Admins: mail addresses, comma separated. They sign in with a link sent to that address */
   admins: list(process.env.SUPPORT_ADMINS),
-  /** Notzugang: geheimer Schlüssel (mind. 32 Zeichen) statt Anmelde-Link, meldet als erste Adresse aus SUPPORT_ADMINS an. Leer = aus */
+  /** Emergency access: secret key (at least 32 characters) instead of a sign-in link, signs in as the first address in SUPPORT_ADMINS. Empty = off */
   adminKey: process.env.SUPPORT_ADMIN_KEY || "",
-  /** Discord-Tickets (optional, discord/bot.ts): Bot-Token. Leer = aus */
+  /** Discord tickets (optional, discord/bot.ts): bot token. Empty = off */
   discordToken: process.env.DISCORD_BOT_TOKEN || "",
-  /** Kanal mit dem Knopf „Ticket öffnen“, darin entstehen die privaten Threads */
+  /** Channel with the "Open ticket" button, the private threads are created in it */
   discordChannel: (process.env.DISCORD_TICKET_CHANNEL || "").trim(),
-  /** Rolle des Teams: wird im Thread erwähnt, ihre Nachrichten zählen als Support. Leer = alle als Kunde */
+  /** Team role: mentioned in the thread, its messages count as support. Empty = everyone counts as a customer */
   discordTeamRole: (process.env.DISCORD_TEAM_ROLE || "").trim(),
-  /** Sprache der Bot-Texte in Discord */
+  /** Language of the bot texts in Discord */
   discordLang: (process.env.DISCORD_LANG === "de" ? "de" : "en") as "de" | "en",
-  /** Anmelden mit Google (optional). Leer = kein Knopf. Redirect-URI: <PUBLIC_URL>/api/auth/oauth/google/callback */
+  /** Sign in with Google (optional). Empty = no button. Redirect URI: <PUBLIC_URL>/api/auth/oauth/google/callback */
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-  /** Anmelden mit GitHub (optional). Callback-URL: <PUBLIC_URL>/api/auth/oauth/github/callback */
+  /** Sign in with GitHub (optional). Callback URL: <PUBLIC_URL>/api/auth/oauth/github/callback */
   githubClientId: process.env.GITHUB_CLIENT_ID || "",
   githubClientSecret: process.env.GITHUB_CLIENT_SECRET || "",
-  /** Eigener OpenID-Connect-Anbieter (optional, z. B. Keycloak, Authentik). Issuer ohne /.well-known/… */
+  /** Your own OpenID Connect provider (optional, e.g. Keycloak, Authentik). Issuer without /.well-known/… */
   oidcIssuer: url(process.env.OIDC_ISSUER, ""),
   oidcClientId: process.env.OIDC_CLIENT_ID || "",
   oidcClientSecret: process.env.OIDC_CLIENT_SECRET || "",
-  /** Text auf dem Knopf, z. B. "Company SSO" */
+  /** Text on the button, e.g. "Company SSO" */
   oidcName: (process.env.OIDC_NAME || "SSO").trim(),
-  /** Ordner mit der fertigen Web-App */
+  /** Folder with the built web app */
   webDist: process.env.WEB_DIST || new URL("../../web/dist", import.meta.url).pathname,
-  /** Hilfe-Artikel (Markdown) */
+  /** Help articles (Markdown) */
   contentDir: process.env.CONTENT_DIR || new URL("../../../content", import.meta.url).pathname,
   prod,
-  /** Sitzung: 30 Tage, Anmelde-Link 15 Minuten */
+  /** Session: 30 days, sign-in link: 15 minutes */
   sessionMs: 30 * 24 * 60 * 60 * 1000,
   loginLinkMs: 15 * 60 * 1000,
 };
@@ -83,5 +83,5 @@ export function checkConfig() {
   if (config.prod && !config.smtpUrl) throw new Error("EMAIL_SMTP_URL fehlt: ohne Mailversand gibt es keine Anmelde-Links und Antworten.");
 }
 
-/** steht in SUPPORT_ADMINS (.env): immer Admin. Rolle für alle anderen: team.ts, roleOf */
+/** listed in SUPPORT_ADMINS (.env): always admin. Role of everyone else: team.ts, roleOf */
 export const isEnvAdmin = (email: string | null | undefined) => !!email && config.admins.includes(email.trim().toLowerCase());

@@ -1,7 +1,7 @@
-// Anmelden mit Google, GitHub oder eigenem OIDC-Anbieter (optional, je Anbieter Client-ID + Secret in der .env).
-// Gleiche Regel wie der Mail-Link (auth.ts, signInEmail): Team aus SUPPORT_ADMINS, Kunden nur mit vorhandener Anfrage.
-// Es zählt nur eine vom Anbieter geprüfte Mail-Adresse. Ablauf: Authorization Code mit PKCE und state (Cookie, 10 Minuten).
-// Microsoft fehlt bewusst: dort ist die Mail-Adresse im Token nicht sicher geprüft.
+// Sign in with Google, GitHub or your own OIDC provider (optional, client ID + secret per provider in .env).
+// Same rule as the mail link (auth.ts, signInEmail): the team, and customers only with an existing request.
+// Only a mail address verified by the provider counts. Flow: authorization code with PKCE and state (cookie, 10 minutes).
+// Microsoft is left out on purpose: the mail address in its token is not reliably verified.
 import { config } from "./config";
 import { randomToken, safeEqual } from "./crypto";
 
@@ -22,11 +22,11 @@ interface Provider {
   clientSecret: string;
   scope: string;
   endpoints: () => Promise<Endpoints>;
-  /** geprüfte Mail-Adresse mit dem Zugangs-Token, sonst null */
+  /** verified mail address for the access token, otherwise null */
   email: (accessToken: string, e: Endpoints, f: typeof fetch) => Promise<string | null>;
 }
 
-/** Mail aus dem OIDC-Userinfo-Endpunkt, nur mit email_verified = true */
+/** mail from the OIDC userinfo endpoint, only with email_verified = true */
 async function oidcEmail(accessToken: string, e: Endpoints, f: typeof fetch) {
   const r = await f(e.userinfo, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
   if (!r.ok) return null;
@@ -36,7 +36,7 @@ async function oidcEmail(accessToken: string, e: Endpoints, f: typeof fetch) {
 
 let discovered: { issuer: string; at: number; e: Endpoints } | null = null;
 
-/** OIDC-Discovery (/.well-known/openid-configuration), 1 Stunde gemerkt */
+/** OIDC discovery (/.well-known/openid-configuration), cached for 1 hour */
 async function discover(issuer: string, f: typeof fetch = fetch): Promise<Endpoints> {
   if (discovered && discovered.issuer === issuer && Date.now() - discovered.at < 3_600_000) return discovered.e;
   const r = await f(`${issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(10_000) });
@@ -76,7 +76,7 @@ export function providers(): Provider[] {
         token: "https://github.com/login/oauth/access_token",
         userinfo: "https://api.github.com/user/emails",
       }),
-      // Hauptadresse, nur wenn GitHub sie geprüft hat
+      // primary address, only if GitHub has verified it
       email: async (accessToken, e, f) => {
         const r = await f(e.userinfo, {
           headers: { authorization: `Bearer ${accessToken}`, accept: "application/vnd.github+json", "user-agent": "Fairdesk" },
@@ -101,7 +101,7 @@ export function providers(): Provider[] {
   return out;
 }
 
-/** für /api/config: welche Knöpfe die Anmelde-Seite zeigt */
+/** for /api/config: which buttons the sign-in page shows */
 export const loginProviders = () => providers().map((p) => ({ id: p.id, name: p.name }));
 
 const redirectUri = (id: ProviderId) => `${config.publicUrl}${COOKIE_PATH}/${id}/callback`;
@@ -113,7 +113,7 @@ async function challenge(verifier: string) {
   return Buffer.from(hash).toString("base64url");
 }
 
-/** Weiterleitung zum Anbieter. null = Anbieter nicht eingerichtet. */
+/** Redirect to the provider. null = provider not configured. */
 export async function startUrl(id: string): Promise<{ location: string; cookie: string } | null> {
   const p = providers().find((x) => x.id === id);
   if (!p) return null;
@@ -136,7 +136,7 @@ export const clearStateCookie = () => stateCookie("", 0);
 
 export type CallbackResult = { email: string } | { error: "abgelehnt" | "ungueltig" | "keine-mail" | "fehler" };
 
-/** Rückkehr vom Anbieter: state prüfen, Code eintauschen, geprüfte Mail-Adresse holen */
+/** Return from the provider: check state, exchange the code, get the verified mail address */
 export async function callback(id: string, url: URL, cookieValue: string | null, f: typeof fetch = fetch): Promise<CallbackResult> {
   const p = providers().find((x) => x.id === id);
   if (!p) return { error: "ungueltig" };

@@ -1,6 +1,6 @@
-// SLA: Priorität je Anfrage, Fristen für die erste Antwort und die Lösung, im Postfach unter /admin/sla einstellbar (nur Admins).
-// Fristen werden nie gespeichert, sondern immer aus Eingang, Pausen und Einstellung gerechnet: Änderungen gelten sofort für alle offenen Anfragen.
-// Die Uhr läuft nur, solange die Anfrage offen ist. „Beantwortet“ = der Kunde ist dran, die Uhr steht.
+// SLA: priority per request, deadlines for the first answer and the resolution, configured in the inbox at /admin/sla (admins only).
+// Deadlines are never stored, always computed from arrival, pauses and settings: changes apply to all open requests at once.
+// The clock only runs while the request is open. "Answered" = it is the customer's turn, the clock stands still.
 import { config } from "./config";
 import { decryptField } from "./datacrypt";
 import { sql } from "./db";
@@ -11,7 +11,7 @@ export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const isPriority = (v: unknown): v is Priority => typeof v === "string" && (PRIORITIES as readonly string[]).includes(v);
 
-/** Minuten, null = keine Frist */
+/** minutes, null = no deadline */
 export interface Target {
   first: number | null;
   resolve: number | null;
@@ -19,7 +19,7 @@ export interface Target {
 export interface SlaSettings {
   enabled: boolean;
   targets: Record<Priority, Target>;
-  /** null = rund um die Uhr */
+  /** null = around the clock */
   hours: WorkHours | null;
 }
 
@@ -34,7 +34,7 @@ const DEFAULTS: SlaSettings = {
   },
   hours: null,
 };
-/** längste Frist: 1 Jahr */
+/** longest deadline: 1 year */
 const MAX_MINUTES = h(24 * 365);
 
 export async function slaSettings(): Promise<SlaSettings> {
@@ -44,7 +44,7 @@ export async function slaSettings(): Promise<SlaSettings> {
 
 const isTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
-/** Eingabe prüfen und speichern. Fehlertext oder die neue Einstellung */
+/** Check and save the input. Error text or the new settings */
 export async function saveSla(raw: unknown): Promise<{ error: string } | { settings: SlaSettings }> {
   const d = (raw ?? {}) as { enabled?: unknown; targets?: Record<string, { first?: unknown; resolve?: unknown } | undefined>; hours?: Record<string, unknown> | null };
   const targets = {} as Record<Priority, Target>;
@@ -73,12 +73,12 @@ export async function saveSla(raw: unknown): Promise<{ error: string } | { setti
   return { settings };
 }
 
-/** Priorität ändern. Hinweise dürfen danach neu kommen, die Fristen sind ja andere. */
+/** Change the priority. Notices may be sent again afterwards, because the deadlines are different now. */
 export async function setPriority(ticketId: string, priority: Priority) {
   await sql`UPDATE support.tickets SET priority = ${priority}, sla_sent = '{}' WHERE id = ${ticketId} AND priority <> ${priority}`;
 }
 
-/** ok = läuft, soon = letztes Viertel, over = vorbei, paused = Kunde ist dran, met/missed = erledigt (pünktlich / zu spät) */
+/** ok = running, soon = last quarter, over = overdue, paused = customer's turn, met/missed = done (on time / late) */
 export type SlaState = "ok" | "soon" | "over" | "paused" | "met" | "missed";
 export interface SlaPart {
   state: SlaState;
@@ -92,7 +92,7 @@ type SlaTicket = Pick<Ticket, "status" | "priority" | "created_at" | "first_repl
 
 const ms = (d: Date | string) => new Date(d).getTime();
 
-/** Zeiten, in denen die Uhr lief: ab Eingang, ohne Pausen, bis `end` */
+/** periods in which the clock ran: from arrival, without pauses, until `end` */
 function runsOf(t: SlaTicket, end: number): [number, number][] {
   const runs: [number, number][] = [];
   let start = ms(t.created_at);
@@ -105,7 +105,7 @@ function runsOf(t: SlaTicket, end: number): [number, number][] {
   return runs;
 }
 
-/** Stand der Fristen einer Anfrage, null = SLA aus */
+/** state of a request's deadlines, null = SLA off */
 export function slaOf(t: SlaTicket, s: SlaSettings, now = Date.now()): TicketSla | null {
   if (!s.enabled) return null;
   const target = s.targets[t.priority];
@@ -120,7 +120,7 @@ export function slaOf(t: SlaTicket, s: SlaSettings, now = Date.now()): TicketSla
     return { state: c.left <= min * 15_000 ? "soon" : "ok", dueAt };
   };
   const closed = t.status === "closed";
-  // ohne Antwort geschlossen: eine erste Antwort kommt nicht mehr
+  // closed without an answer: a first answer will not come anymore
   const first = t.first_reply_at ? part(target.first, ms(t.first_reply_at)) : closed ? null : part(target.first, null);
   return { first, resolve: part(target.resolve, closed ? ms(t.paused_at ?? new Date(now)) : null) };
 }
@@ -128,7 +128,7 @@ export function slaOf(t: SlaTicket, s: SlaSettings, now = Date.now()): TicketSla
 export interface NextDue extends SlaPart {
   kind: "first" | "resolve";
 }
-/** die Frist, die als Nächstes zählt (für die Liste), null = keine läuft */
+/** the deadline that counts next (for the list), null = none running */
 export function nextDue(sla: TicketSla | null): NextDue | null {
   if (!sla) return null;
   const live = (["first", "resolve"] as const).flatMap((kind) => {
@@ -138,12 +138,12 @@ export function nextDue(sla: TicketSla | null): NextDue | null {
   return live.sort((a, b) => a.dueAt!.getTime() - b.dueAt!.getTime())[0] ?? null;
 }
 
-// ---------- Hinweis-Mails ----------
+// ---------- notification mails ----------
 
 const PART_NAME = { first: "Erste Antwort", resolve: "Lösung" } as const;
 const MAX_LINES = 50;
 
-/** einmal prüfen: Fristen, die bald ablaufen oder vorbei sind, kommen als eine Mail ans Team. Jede Stufe nur einmal. Wirft nie. */
+/** Check once: deadlines that are close or have passed go to the team as one mail. Each stage only once. Never throws. */
 export async function slaOnce(now = Date.now()): Promise<number> {
   try {
     const s = await slaSettings();
@@ -183,7 +183,7 @@ export async function slaOnce(now = Date.now()): Promise<number> {
   }
 }
 
-/** jede Minute prüfen. Geht keine Mail raus, erst nach 10 Minuten wieder. */
+/** Check every minute. If no mail could be sent, try again after 10 minutes. */
 export function startSla() {
   const run = async () => {
     const n = await slaOnce();

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Glob } from "bun";
 import { errorEn } from "./errors-en";
 
-// Jede Fehlermeldung, die die API schicken kann, braucht eine englische Fassung (errors-en.ts)
+// Every error message the API can send needs an English version (errors-en.ts)
 test("alle Fehlermeldungen haben Englisch", async () => {
   const missing: string[] = [];
   for await (const file of new Glob("**/*.ts").scan(import.meta.dir)) {

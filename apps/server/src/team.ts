@@ -1,8 +1,8 @@
-// Team mit Rollen, im Postfach unter /admin/team einstellbar (nur Admins).
-//   admin   darf alles: Team, SLA, Kategorien, Textbausteine, Anfragen löschen
-//   agent   beantwortet Anfragen: antworten, Notizen, Status, Priorität, Thema
-//   viewer  darf nur ansehen
-// Adressen aus SUPPORT_ADMINS (.env) sind immer Admin und in der App nicht änderbar: so sperrt sich niemand aus.
+// Team with roles, managed in the inbox at /admin/team (admins only).
+//   admin   may do everything: team, SLA, categories, canned replies, delete requests
+//   agent   works on requests: answer, notes, status, priority, topic
+//   viewer  may only look
+// Addresses in SUPPORT_ADMINS (.env) are always admin and cannot be changed in the app, so nobody locks themselves out.
 import { config, isEnvAdmin } from "./config";
 import { sql } from "./db";
 
@@ -13,7 +13,7 @@ export const MAX_TEAM = 200;
 
 const norm = (email: string) => email.trim().toLowerCase();
 
-/** Rolle zu einer Mail-Adresse, null = nicht im Team */
+/** role of a mail address, null = not on the team */
 export async function roleOf(emailRaw: string): Promise<Role | null> {
   const email = norm(emailRaw);
   if (!email) return null;
@@ -23,8 +23,8 @@ export async function roleOf(emailRaw: string): Promise<Role | null> {
 }
 
 /**
- * Darf diese Rolle das? Einzige Stelle für Rechte im Postfach (api.ts, handleAdmin).
- * Alles, was hier nicht ausdrücklich erlaubt ist, darf nur ein Admin.
+ * May this role do that? The only place for inbox permissions (api.ts, handleAdmin).
+ * Whatever is not explicitly allowed here, only an admin may do.
  */
 export function allowed(role: Role, method: string, path: string): boolean {
   if (role === "admin") return true;
@@ -37,7 +37,7 @@ export function allowed(role: Role, method: string, path: string): boolean {
 export interface Member {
   email: string;
   role: Role;
-  /** steht in SUPPORT_ADMINS, hier nicht änderbar */
+  /** listed in SUPPORT_ADMINS, cannot be changed here */
   fixed: boolean;
   lastSeenAt: Date | null;
 }
@@ -52,7 +52,7 @@ export async function listTeam(): Promise<Member[]> {
   ].map((m) => ({ ...m, lastSeenAt: last.get(m.email) ?? null }));
 }
 
-/** hinzufügen oder Rolle ändern. Fehlertext oder null */
+/** add or change the role. Error text or null */
 export async function saveMember(emailRaw: string, role: Role): Promise<string | null> {
   const email = norm(emailRaw);
   if (isEnvAdmin(email)) return "Diese Adresse steht in SUPPORT_ADMINS und ist immer Admin.";
@@ -62,7 +62,7 @@ export async function saveMember(emailRaw: string, role: Role): Promise<string |
   return null;
 }
 
-/** entfernen: Zugang und offene Anmeldungen sind sofort weg */
+/** remove: access and open sessions are gone immediately */
 export async function removeMember(emailRaw: string): Promise<string | null> {
   const email = norm(emailRaw);
   if (isEnvAdmin(email)) return "Diese Adresse steht in SUPPORT_ADMINS und ist immer Admin.";
@@ -73,7 +73,7 @@ export async function removeMember(emailRaw: string): Promise<string | null> {
   return null;
 }
 
-/** wer Hinweis-Mails bekommt: Admins und Agenten, nicht wer nur liest */
+/** who gets notification mails: admins and agents, not viewers */
 export async function notifyList(): Promise<string[]> {
   const rows = (await sql`SELECT email FROM support.team WHERE role IN ('admin', 'agent') ORDER BY email`) as { email: string }[];
   return [...new Set([...config.admins, ...rows.map((r) => r.email)])];

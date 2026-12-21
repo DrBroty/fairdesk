@@ -37,6 +37,8 @@ support.example.com {
 }
 ```
 
+The proxy must **set** `X-Forwarded-For` to the visitor's address, not append to it. The spam limits per connection use its first entry. Caddy does this by default. In nginx use `proxy_set_header X-Forwarded-For $remote_addr;`.
+
 ## 4. Sign in
 
 Open `https://support.example.com/anmelden`, enter an address from `SUPPORT_ADMINS`, click the link in the mail. The team inbox is at `/admin`.

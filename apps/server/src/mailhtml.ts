@@ -1,5 +1,5 @@
-// Gemeinsames Mail-Layout (Petrol, helle Fläche).
-// Nur Inline-Styles, damit Mailprogramme es anzeigen. Jede Mail hat zusätzlich einen Nur-Text-Teil.
+// Shared mail layout (teal, light background).
+// Inline styles only, so mail programs display it. Every mail also has a plain-text part.
 import { config } from "./config";
 
 export const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

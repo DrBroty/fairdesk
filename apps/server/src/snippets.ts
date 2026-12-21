@@ -1,4 +1,4 @@
-// Textbausteine für häufige Antworten im Admin-Postfach. {name} wird beim Einfügen durch den Namen ersetzt (im Browser).
+// Canned replies for common answers in the inbox. {name} is replaced by the name on insert (in the browser).
 import { sql } from "./db";
 
 export const MAX_SNIPPETS = 200;
@@ -11,7 +11,7 @@ export async function listSnippets(): Promise<Snippet[]> {
   return (await sql`SELECT id, title, body, updated_at AS "updatedAt" FROM support.snippets ORDER BY lower(title), created_at`) as Snippet[];
 }
 
-/** neu (ohne id) oder ändern. Fehlertext oder der Baustein */
+/** create (without id) or change. Error text or the canned reply */
 export async function saveSnippet(raw: { id?: unknown; title?: unknown; body?: unknown } | null): Promise<{ error: string } | { snippet: Snippet }> {
   const title = typeof raw?.title === "string" ? raw.title.replace(/\s+/g, " ").trim().slice(0, MAX_SNIPPET_TITLE) : "";
   const body = typeof raw?.body === "string" ? raw.body.replace(/\r\n?/g, "\n").trim().slice(0, MAX_SNIPPET_BODY) : "";

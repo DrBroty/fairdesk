@@ -1,4 +1,4 @@
-// Anfragen (Tickets): anlegen, lesen, antworten, Status. Benachrichtigungen an Support und Kunden.
+// Requests (tickets): create, read, answer, status. Notifications to support and customers.
 import { config } from "./config";
 import { randomToken, sha256 } from "./crypto";
 import type { SQL } from "bun";
@@ -11,9 +11,9 @@ import { notifyList } from "./team";
 
 export const STATUSES = ["open", "answered", "closed"] as const;
 export type Status = (typeof STATUSES)[number];
-/** system = Hinweis der App, kein Mensch */
+/** system = notice from the app, not a person */
 export type Author = "customer" | "support" | "note" | "system";
-/** woher die Anfrage kam / wie eine Nachricht kam */
+/** where the request came from / how a message arrived */
 export type Source = "web" | "mail" | "discord";
 
 export const MAX_SUBJECT = 150;
@@ -27,15 +27,15 @@ export interface Ticket {
   email: string;
   name: string;
   subject: string;
-  /** Kennung aus support.categories (categories.ts) */
+  /** ID from support.categories (categories.ts) */
   category: string;
   status: Status;
-  /** Priorität und Uhr für die Fristen (sla.ts) */
+  /** priority and clock for the deadlines (sla.ts) */
   priority: Priority;
   first_reply_at: Date | null;
-  /** seit wann die Uhr steht (nicht offen), null = läuft */
+  /** since when the clock has been stopped (not open), null = running */
   paused_at: Date | null;
-  /** frühere Pausen [von, bis] */
+  /** earlier pauses [from, to] */
   pauses: [string, string][];
   source: Source;
   meta: Record<string, unknown>;
@@ -55,11 +55,11 @@ export interface Message {
 const EMAIL_RE = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/;
 export const looksLikeEmail = (s: string) => s.length <= 254 && EMAIL_RE.test(s);
 
-/** eine Zeile (Betreff, Name): ohne Zeilenumbrüche und Steuerzeichen */
+/** single line (subject, name): no line breaks or control characters */
 export const oneLine = (s: string, max: number) =>
   s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** Text: Zeilen bleiben, Steuerzeichen und NUL raus, höchstens 3 Leerzeilen am Stück */
+/** text: lines stay, control characters and NUL are removed, at most 3 blank lines in a row */
 export const cleanBody = (s: string) =>
   s
     .replace(/\r\n?/g, "\n")
@@ -69,7 +69,7 @@ export const cleanBody = (s: string) =>
     .slice(0, MAX_BODY);
 
 export const tag = (n: number) => `[#${n}]`;
-/** Zeile aus der Datenbank → Anfrage mit lesbaren Feldern (enc_v 0 = noch Klartext von vor der Verschlüsselung) */
+/** database row → request with readable fields (enc_v 0 = still plaintext from before encryption) */
 export function toTicket(r: Record<string, unknown>): Ticket {
   const { enc_v, ...t } = r as unknown as Ticket & { enc_v: number };
   if (enc_v > 0) {
@@ -97,12 +97,12 @@ export async function createTicket(p: {
   email: string;
   name: string;
   subject: string;
-  /** Kennung aus support.categories (categories.ts) */
+  /** ID from support.categories (categories.ts) */
   category: string;
   body: string;
   source: Source;
   meta?: Record<string, unknown>;
-  /** persönlicher Link für Leute ohne Anmeldung */
+  /** personal link for people without sign-in */
   accessLink?: boolean;
 }): Promise<{ ticket: Ticket; accessToken: string | null; messageId: string }> {
   const id = crypto.randomUUID();
@@ -140,13 +140,13 @@ export async function ticketByAccess(token: string): Promise<Ticket | null> {
   return t ? toTicket(t as Record<string, unknown>) : null;
 }
 
-/** alle Anfragen einer Mail-Adresse (für angemeldete Kunden), neueste Antwort zuerst */
+/** all requests of a mail address (for signed-in customers), latest activity first */
 export async function ticketsOfEmail(email: string): Promise<Ticket[]> {
   const rows = await sql`SELECT id, number::int AS number, user_id, email, name, subject, category, status, priority, first_reply_at, paused_at, pauses, source, meta, created_at, updated_at, enc_v FROM support.tickets WHERE email_idx = ${blindIndex(email)} ORDER BY updated_at DESC LIMIT 200`;
   return (rows as Record<string, unknown>[]).map(toTicket);
 }
 
-/** Verlauf. Interne Notizen nur für den Support. */
+/** Message history. Internal notes only for support. */
 export async function messagesOf(ticketId: string, withNotes: boolean): Promise<Message[]> {
   const rows = await sql`
     SELECT id, author, author_name, body, via, created_at, enc_v FROM support.messages
@@ -155,7 +155,7 @@ export async function messagesOf(ticketId: string, withNotes: boolean): Promise<
   return (rows as Record<string, unknown>[]).map(toMessage);
 }
 
-/** Liste für den Support: nach Status, optional Suche (Nummer, Betreff, Adresse, Name). Felder sind verschlüsselt, darum wird hier im Speicher gesucht. */
+/** List for support: by status, optional search (number, subject, address, name). The fields are encrypted, so the search runs in memory. */
 export async function adminList(status: Status | "all", q: string) {
   const query = q.trim().toLowerCase();
   const num = /^#?\d{1,10}$/.test(query) ? Number(query.replace("#", "")) : null;
@@ -170,7 +170,7 @@ export async function adminList(status: Status | "all", q: string) {
   const hit = query
     ? out.filter((t) => t.number === num || [t.subject, t.email, t.name].some((v) => String(v).toLowerCase().includes(query)))
     : out;
-  // mit SLA: offene Anfragen nach Frist, die dringendste oben (Rest bleibt nach letzter Änderung)
+  // with SLA: open requests by deadline, most urgent first (the rest stays ordered by last change)
   const settings = await slaSettings();
   const withDue = hit.map((t) => ({ ...t, due: t.status === "open" ? nextDue(slaOf(t, settings)) : null }));
   if (settings.enabled) {
@@ -179,7 +179,7 @@ export async function adminList(status: Status | "all", q: string) {
   }
   const shown = withDue.slice(0, 300);
   if (!shown.length) return [];
-  // letzte Nachricht je Anfrage als Vorschau
+  // last message of each request as a preview
   const prev = (await sql`
     SELECT DISTINCT ON (m.ticket_id) m.ticket_id, m.id, m.body, m.enc_v FROM support.messages m
     WHERE m.ticket_id IN ${sql(shown.map((t) => t.id))} AND m.author <> 'note'
@@ -195,7 +195,7 @@ export async function counts() {
   return out;
 }
 
-/** Einzige Stelle, die den Status schreibt: hält dabei die SLA-Uhr an (nicht offen) oder lässt sie weiterlaufen (offen) */
+/** The only place that writes the status: it also stops the SLA clock (not open) or lets it continue (open) */
 async function writeStatus(db: SQL, ticketId: string, status: Status) {
   await db`
     UPDATE support.tickets SET status = ${status}, updated_at = now(),
@@ -204,7 +204,7 @@ async function writeStatus(db: SQL, ticketId: string, status: Status) {
     WHERE id = ${ticketId}`;
 }
 
-/** Nachricht anhängen und Status setzen (Kunde schreibt → offen, Support antwortet → beantwortet) */
+/** Add a message and set the status (customer writes → open, support answers → answered) */
 export async function addMessage(
   ticket: Ticket,
   m: { author: Author; userId: string | null; authorName: string; body: string; via: Source; status?: Status },
@@ -226,7 +226,7 @@ export async function setStatus(ticketId: string, status: Status) {
   await writeStatus(sql, ticketId, status);
 }
 
-/** wie viele Anfragen von dieser Adresse in den letzten 24 h (Spam-Grenze) */
+/** how many requests came from this address in the last 24 h (spam limit) */
 export async function recentFrom(email: string, source: "web" | "mail") {
   const [r] = await sql`
     SELECT count(*)::int AS n FROM support.tickets
@@ -234,7 +234,7 @@ export async function recentFrom(email: string, source: "web" | "mail") {
   return (r as { n: number }).n;
 }
 
-/** Nachrichten des Kunden in dieser Anfrage in den letzten 24 h */
+/** the customer's messages in this request in the last 24 h */
 export async function recentMessages(ticketId: string) {
   const [r] = await sql`
     SELECT count(*)::int AS n FROM support.messages
@@ -242,9 +242,9 @@ export async function recentMessages(ticketId: string) {
   return (r as { n: number }).n;
 }
 
-// ---------- Benachrichtigungen ----------
+// ---------- notifications ----------
 
-/** Hinweis-Mail an alle Admins und Agenten (team.ts). true, wenn mindestens eine rausging. Wirft nie. */
+/** Notification mail to all admins and agents (team.ts). true if at least one was sent. Never throws. */
 export async function notifyAdminsText(title: string, text: string, url: string): Promise<boolean> {
   let any = false;
   const html = mailHtml({ titel: title.slice(0, 200), absaetze: text.replace(/\n+Beantworten:$|\n+Zum Postfach:$/, "").split(/\n{2,}/), knopf: { text: "Im Postfach öffnen", link: url } });
@@ -254,7 +254,7 @@ export async function notifyAdminsText(title: string, text: string, url: string)
   return any;
 }
 
-/** neue Anfrage oder neue Nachricht vom Kunden → Mail an die Admins. Wirft nie. */
+/** New request or new customer message → mail to the team. Never throws. */
 export async function notifyAdmins(ticket: Ticket, body: string, isNew: boolean, files = 0) {
   const who = ticket.name || ticket.email;
   const contact = ticket.source === "discord" ? "Discord" : ticket.email;
@@ -265,8 +265,8 @@ export async function notifyAdmins(ticket: Ticket, body: string, isNew: boolean,
 }
 
 /**
- * Antwort vom Support an den Kunden per Mail von support@ (Antworten darauf landen wieder in der Anfrage).
- * Gibt false zurück, wenn nichts rausging.
+ * Support's answer to the customer by mail from the support address (replies land in the request again).
+ * Returns false if nothing was sent.
  */
 export async function notifyCustomer(ticket: Ticket, reply: string): Promise<boolean> {
   const en = isEn(ticket);
@@ -289,7 +289,7 @@ export async function notifyCustomer(ticket: Ticket, reply: string): Promise<boo
   return sendMail({ to: ticket.email, subject: `Re: ${tag(ticket.number)} ${ticket.subject}`, text, html });
 }
 
-/** Bestätigung mit persönlichem Link (Anfrage ohne Konto). Fester Text: niemand kann über uns eigenen Text verschicken. */
+/** Confirmation with the personal link (request without an account). Fixed text: nobody can send their own text through us. */
 export async function sendConfirmation(ticket: Ticket, token: string): Promise<boolean> {
   const en = isEn(ticket);
   const subject = en ? `${tag(ticket.number)} We received your request` : `${tag(ticket.number)} Wir haben deine Anfrage bekommen`;

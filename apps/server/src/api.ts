@@ -21,15 +21,15 @@ import {
   ticketByAccess, ticketsOfEmail, type Status, type Ticket,
 } from "./tickets";
 
-// Grenzen für „Problem melden“ ohne Anmeldung (siehe spam.ts)
+// Limits for "Report a problem" without sign-in (see spam.ts)
 const perIp = new Limiter(Number(process.env.SUPPORT_IP_LIMIT) || 5, 60 * 60 * 1000);
 const anonGlobal = new Limiter(60, 60 * 60 * 1000);
-// Anmelde-Links für Support: je Anschluss und je Adresse
+// Sign-in links for the team: per connection and per address
 const loginPerIp = new Limiter(10, 60 * 60 * 1000);
-// Einlösen von Link/Schlüssel: Raten bringt nichts (Schlüssel sind 256 Bit), die Grenze bremst nur Dauerfeuer
+// Redeeming a link or key: guessing is pointless (keys are 256 bit), the limit only slows down hammering
 const redeemPerIp = new Limiter(60, 60 * 60 * 1000);
 const loginPerMail = new Limiter(5, 60 * 60 * 1000);
-// „Hat das geholfen?“: je Anschluss
+// "Did this help?": per connection
 const feedbackPerIp = new Limiter(30, 60 * 60 * 1000);
 const MAX_WEB_TICKETS_PER_EMAIL = 3;
 const MAX_REPLIES_PER_DAY = 30;
@@ -39,7 +39,7 @@ const langOf = (url: URL): Lang => {
   return isLang(l) ? l : "de";
 };
 
-/** was Kunden von einer Anfrage sehen (ohne interne Felder) */
+/** what customers see of a request (no internal fields) */
 function publicTicket(t: Ticket) {
   return {
     id: t.id,
@@ -62,7 +62,7 @@ const publicMessages = async (t: Ticket) => {
   return (await messagesOf(t.id, false)).map((m) => ({
     id: m.id,
     author: m.author,
-    // Support-Antworten zeigen nur „Support“, nicht wer genau
+    // Support answers only show "Support", not who exactly
     name: m.author === "support" ? "" : m.author_name,
     body: m.body,
     via: m.via,
@@ -85,15 +85,15 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
 
   if (path === "/api/health") return json({ ok: true, commit: (process.env.GIT_SHA || "unknown").slice(0, 7) });
 
-  // ---------- Server zu Server (Cloudflare-Worker), Schlüssel INTERN_SECRET, kein Origin ----------
+  // ---------- server to server (Cloudflare worker), key INTERN_SECRET, no Origin ----------
 
-  // Mail an support@ (der Worker reicht sie weiter). Antwort 2xx = angenommen; keepCopy = Worker leitet sie zusätzlich an den Betreiber weiter.
+  // Mail to the support address (forwarded by the worker). 2xx = accepted; keepCopy = the worker also forwards it to the operator.
   if (path === "/api/intern/mail" && method === "POST") {
     if (!safeEqual(config.internSecret, req.headers.get("authorization"))) return err("Falscher Schlüssel.", 401);
     const data = await body<{ email?: unknown; from?: unknown; dmarc?: unknown; headerFrom?: unknown }>(req, 40_000_000);
     if (typeof data?.email !== "string" || !data.email) return err("Mail fehlt.", 400);
-    // dmarc/headerFrom: Prüfung des From-Absenders durch den Worker
-    // Feld `dmarc` fehlt ganz = keine Angabe (dann Rückfall auf den Umschlag), null = geprüft, aber nicht eindeutig
+    // dmarc/headerFrom: the worker's check of the From sender
+    // field `dmarc` missing = not stated (falls back to the envelope), null = checked but inconclusive
     const auth = "dmarc" in data
       ? {
           dmarc: typeof data.dmarc === "string" ? data.dmarc.slice(0, 16) : null,
@@ -108,7 +108,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ok: true, action: r.action, number: r.ticket.number, keepCopy: r.keepCopy });
   }
 
-  // Anmelden mit Google, GitHub oder OIDC (GET, Schutz über state-Cookie statt Origin)
+  // Sign in with Google, GitHub or OIDC (GET, protected by the state cookie instead of Origin)
   const om = path.match(/^\/api\/auth\/oauth\/(google|github|oidc)\/(start|callback)$/);
   if (om && method === "GET") {
     const fail = (code: string) =>
@@ -139,12 +139,12 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     });
   }
 
-  // Änderungen nur von der eigenen Seite (CSRF)
+  // Changes only from our own site (CSRF)
   if (method !== "GET" && method !== "HEAD" && !sameOrigin(req)) return err("Nicht erlaubt.", 403);
 
-  // ---------- Anmeldung (nur Support-Mitarbeiter) ----------
+  // ---------- sign-in ----------
 
-  // Anmelde-Link per Mail. Antwort immer gleich, egal ob die Adresse Admin ist.
+  // Sign-in link by mail. Always the same answer, whether or not the address is on the team.
   if (path === "/api/auth/link" && method === "POST") {
     const data = await body<{ email?: unknown }>(req, 2_000);
     const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
@@ -164,7 +164,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json(withRole(admin), 200, { "set-cookie": sessionCookie(token, config.sessionMs) });
   }
 
-  // Notzugang mit Schlüssel aus der .env
+  // Emergency access with the key from .env
   if (path === "/api/auth/schluessel" && method === "POST") {
     const data = await body<{ key?: unknown }>(req, 2_000);
     if (!redeemPerIp.take(clientIp(req, directIp))) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
@@ -180,13 +180,13 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
   }
 
-  // ---------- öffentlich ----------
+  // ---------- public ----------
 
   if (path === "/api/config" && method === "GET") {
     return json({ productName: config.productName, productDescription: config.productDescription, statusUrl: config.statusUrl, imprintUrl: config.imprintUrl, privacyUrl: config.privacyUrl, sourceUrl: config.sourceUrl, appUrl: config.appUrl, supportEmail: config.supportEmail, loginProviders: loginProviders() });
   }
 
-  // Kategorien: Formular „Problem melden“ zeigt nur sichtbare, Anfragen brauchen auch die Namen ausgeblendeter
+  // Categories: the report form shows only visible ones, requests also need the names of hidden ones
   if (path === "/api/kategorien" && method === "GET") return json((await allCategories()).map(({ id, de, en, active }) => ({ id, de, en, active })));
 
   if (path === "/api/artikel" && method === "GET") return json(await listArticles(langOf(url)));
@@ -196,14 +196,14 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     if (!a) return err("Artikel gibt es nicht.", 404);
     return json({ slug: a.slug, lang: a.lang, title: a.title, description: a.description, group: a.group, html: a.html, toc: a.toc });
   }
-  // Störungs-Banner (eigene Statusseite)
+  // Outage banner (your own status page)
   if (path === "/api/status" && method === "GET") return json({ ...(await statusInfo()), url: config.statusUrl });
 
-  // Anhang einer Anfrage: die Adresse selbst ist der Schlüssel (steht nur in Anfragen, die man sehen darf)
+  // Attachment of a request: the address itself is the key (it only appears in requests you may see)
   if (path.startsWith("/api/dateien/") && method === "GET") return serveFile(path.slice(13));
   if (path === "/api/suche" && method === "GET") {
     const q = (url.searchParams.get("q") ?? "").slice(0, 200);
-    // locker=1: für ganze Sätze, Füllwörter zählen nicht, ein Teil der Wörter reicht
+    // locker=1: for whole sentences, filler words do not count, some of the words are enough
     return json(await searchArticles(q, langOf(url), 12, url.searchParams.get("locker") === "1"));
   }
 
@@ -211,7 +211,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
 
   if (path === "/api/me" && method === "GET") return json({ user: user ? withRole(user) : null });
 
-  // „Hat das geholfen?“ (ohne Anmeldung, nur Zahl + optionaler Hinweis, keine IP in der Datenbank)
+  // "Did this help?" (no sign-in, only a count + optional comment, no IP in the database)
   const fm = path.match(/^\/api\/artikel\/([^/]+)\/feedback$/);
   if (fm && method === "POST") {
     const data = await body<{ helpful?: unknown; comment?: unknown; lang?: unknown }>(req, 5_000);
@@ -224,13 +224,13 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ok: true });
   }
 
-  // Formular-Schein (Spam-Schutz), nur ohne Anmeldung nötig
+  // Form token (spam protection), only needed without sign-in
   if (path === "/api/formular" && method === "GET") return json({ token: newFormToken() });
 
-  // Anfrage stellen (mit oder ohne Anmeldung)
+  // Create a request (with or without sign-in)
   if (path === "/api/anfragen" && method === "POST") return createFromWeb(req, directIp);
 
-  // Ohne Konto: Anfrage über den persönlichen Link lesen und beantworten
+  // Without an account: read and answer a request through the personal link
   if (path === "/api/anfrage/lesen" && method === "POST") {
     const data = await body<{ token?: unknown }>(req, 1_000);
     const t = typeof data?.token === "string" ? await ticketByAccess(data.token) : null;
@@ -244,10 +244,10 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return customerReply(t, t.name || t.email, data?.body);
   }
 
-  // ---------- angemeldet ----------
+  // ---------- signed in ----------
   if (!user) return err("Nicht angemeldet.", 401);
 
-  // Kunde (und auch Team) sieht hier nur Anfragen mit der eigenen Mail-Adresse
+  // Customers (and the team) only see requests with their own mail address here
   if (path === "/api/meine/anfragen" && method === "GET") {
     return json({ tickets: (await ticketsOfEmail(user.email)).map(publicTicket) });
   }
@@ -259,7 +259,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
   }
 
-  // ab hier nur Support
+  // team only from here on
   if (path.startsWith("/api/admin/")) {
     if (!user.role) return err("Nur für den Support.", 403);
     if (!allowed(user.role, method, path)) return err("Dafür fehlt dir die Berechtigung.", 403);
@@ -270,7 +270,7 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
 }
 
 async function createFromWeb(req: Request, directIp: string | null): Promise<Response> {
-  // mit Anhängen (base64) bis ca. 14 MB
+  // with attachments (base64) up to about 14 MB
   const data = await body<Record<string, unknown>>(req, 15_000_000);
   if (!data) return err("Nachricht oder Anhänge sind zu groß.", 413);
   const lang: Lang = isLang(data.lang) ? data.lang : "de";
@@ -284,12 +284,12 @@ async function createFromWeb(req: Request, directIp: string | null): Promise<Res
   if ("error" in parsed) return err(parsed.error, 400);
   const files = parsed.files;
 
-  // Spam-Schutz
+  // Spam protection
   const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
   const name = typeof data.name === "string" ? oneLine(data.name, MAX_NAME) : "";
   if (!looksLikeEmail(email)) return err("Bitte eine gültige Mail-Adresse eingeben. Dorthin kommt die Antwort.", 400);
   if (email === config.supportEmail.toLowerCase()) return err("Bitte deine eigene Mail-Adresse eingeben.", 400);
-  // Honigtopf: Menschen sehen das Feld nicht. So tun, als hätte es geklappt (Bots lernen nichts).
+  // Honeypot: people do not see this field. Pretend it worked (bots learn nothing).
   if (typeof data.website === "string" && data.website.trim()) {
     console.info("support: Honigtopf ausgelöst");
     return json({ id: null, number: null, access: null });
@@ -325,7 +325,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
   const path = url.pathname;
   const method = req.method;
 
-  // Team und Rollen (nur Admins, siehe allowed() in team.ts)
+  // Team and roles (admins only, see allowed() in team.ts)
   if (path === "/api/admin/team" && method === "GET") return json(await listTeam());
   if ((path === "/api/admin/team" || path === "/api/admin/team/entfernen") && method === "POST") {
     const data = await body<{ email?: unknown; role?: unknown }>(req, 2_000);
@@ -340,14 +340,14 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     return e ? err(e, 400) : json({ ok: true });
   }
 
-  // SLA: ansehen dürfen alle im Team, ändern nur Admins
+  // SLA: everyone on the team may view it, only admins may change it
   if (path === "/api/admin/sla" && method === "GET") return json(await slaSettings());
   if (path === "/api/admin/sla" && method === "POST") {
     const r = await saveSla(await body(req, 5_000));
     return "error" in r ? err(r.error, 400) : json(r.settings);
   }
 
-  // Kategorien („Thema“ im Formular)
+  // Categories ("Topic" in the form)
   if (path === "/api/admin/kategorien" && method === "GET") {
     const counts = (await sql`SELECT category, count(*)::int AS n FROM support.tickets GROUP BY category`) as { category: string; n: number }[];
     const n = new Map(counts.map((c) => [c.category, c.n]));
@@ -370,7 +370,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     return e ? err(e, 400) : json({ ok: true });
   }
 
-  // Textbausteine
+  // Canned replies
   if (path === "/api/admin/bausteine" && method === "GET") return json(await listSnippets());
   if (path === "/api/admin/bausteine" && method === "POST") {
     const r = await saveSnippet(await body(req, 50_000));
@@ -383,7 +383,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     return json({ ok: true });
   }
 
-  // „Hat das geholfen?“: Zahlen je Artikel + Hinweise
+  // "Did this help?": counts per article + comments
   if (path === "/api/admin/artikel-feedback" && method === "GET") {
     const titles = new Map((await listArticles("de")).map((a) => [a.slug, a.title]));
     const stats = await feedbackStats();
@@ -454,7 +454,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
       via: "web",
       status: data?.close === true ? "closed" : "answered",
     });
-    // aus Discord: Antwort in den Thread, sonst per Mail
+    // from Discord: answer goes to the thread, otherwise by mail
     const notified =
       t.source === "discord"
         ? await toDiscord(t, { text, close: status === "closed", wasClosed: t.status === "closed" })
@@ -466,7 +466,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     const data = await body<{ status?: unknown; category?: unknown; priority?: unknown }>(req, 1_000);
     if (isStatus(data?.status)) {
       await setStatus(t.id, data.status);
-      // aus Discord: Schließen schließt auch den Thread, wieder öffnen öffnet ihn
+      // from Discord: closing also closes the thread, reopening opens it
       if (data.status === "closed" && t.status !== "closed") void toDiscord(t, { close: true });
       if (data.status !== "closed" && t.status === "closed") void toDiscord(t, { reopen: true });
     }
@@ -475,9 +475,9 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
     return json({ ok: true });
   }
 
-  // Spam: ganz löschen
+  // Spam: delete completely
   if (!m[2] && method === "DELETE") {
-    // aus Discord: Thread dort schließen (vorher, danach ist die Thread-ID weg)
+    // from Discord: close the thread there (first, because the thread ID is gone afterwards)
     if (t.status !== "closed") await toDiscord(t, { close: true });
     await sql`DELETE FROM support.tickets WHERE id = ${t.id}`;
     return json({ ok: true });

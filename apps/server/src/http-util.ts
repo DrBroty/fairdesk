@@ -2,15 +2,15 @@ import { errorEn } from "./errors-en";
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(data, { status, headers: { "cache-control": "no-store", ...headers } });
 
-/** Fehler als JSON: deutsch (error) und, wenn bekannt, englisch (errorEn, siehe errors-en.ts) */
+/** Error as JSON: German (error) and, if known, English (errorEn, see errors-en.ts) */
 export const err = (message: string, status: number, headers: Record<string, string> = {}) =>
   json({ error: message, errorEn: errorEn(message) }, status, headers);
 
 export async function body<T = Record<string, unknown>>(req: Request, maxBytes = 5_000_000): Promise<T | null> {
   const len = Number(req.headers.get("content-length") || 0);
   if (len > maxBytes) return null;
-  // Stück für Stück lesen und bei der Grenze abbrechen: ohne Content-Length (chunked) würde req.text() sonst
-  // bis maxRequestBodySize (45 MB) in den Speicher laden, bevor geprüft wird (Audit 01.12.2026)
+  // Read piece by piece and stop at the limit: without Content-Length (chunked) req.text() would otherwise
+  // load up to maxRequestBodySize (45 MB) into memory before the check
   const text = await readLimited(req, maxBytes);
   if (text === null) return null;
   try {
@@ -21,7 +21,7 @@ export async function body<T = Record<string, unknown>>(req: Request, maxBytes =
   }
 }
 
-/** Body als Text, höchstens maxBytes. null = zu groß (Rest wird verworfen) */
+/** body as text, at most maxBytes. null = too large (the rest is discarded) */
 export async function readLimited(req: Request, maxBytes: number): Promise<string | null> {
   if (!req.body) return "";
   const reader = req.body.getReader();

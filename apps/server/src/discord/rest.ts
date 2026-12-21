@@ -1,10 +1,10 @@
-// Discord-REST ohne Bibliothek. Doku: https://discord.com/developers/docs/reference
+// Discord REST without a library. Docs: https://discord.com/developers/docs/reference
 export const API = "https://discord.com/api/v10";
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 export type Rest = (method: string, path: string, body?: unknown) => Promise<unknown>;
 
-/** REST-Aufruf mit Bot-Token. Bei 429 einmal warten (so lange wie Discord sagt, höchstens 10 s). Fehler → Exception. */
+/** REST call with the bot token. On 429 wait once (as long as Discord says, at most 10 s). Error → exception. */
 export function makeRest(token: string, f: Fetch = fetch): Rest {
   return async (method, path, body) => {
     for (let attempt = 0; ; attempt++) {

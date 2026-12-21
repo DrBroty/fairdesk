@@ -1,6 +1,6 @@
-// Störungs-Banner: liest die eigene Statusseite (Uptime Kuma, STATUS_SOURCE) und meldet, ob die App gerade Probleme hat.
-// Nur Gruppen, deren Name STATUS_GROUP enthält (Standard: alle): auf der Statusseite stehen auch andere Projekte.
-// 2 Minuten gemerkt. Statusseite nicht erreichbar = kein Banner (lieber still als falscher Alarm).
+// Outage banner: reads your own status page (Uptime Kuma, STATUS_SOURCE) and reports whether the app has problems right now.
+// Only groups whose name contains STATUS_GROUP (default: all): a status page may also list other projects.
+// Cached for 2 minutes. Status page unreachable = no banner (better silent than a false alarm).
 import { config } from "./config";
 
 export interface StatusInfo { problem: boolean; down: string[]; maintenance: boolean; incident: string | null }
@@ -10,7 +10,7 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 let cache: { at: number; info: StatusInfo } | null = null;
 export const resetStatusCache = () => (cache = null);
 
-/** https://status.x/status/<slug> → API-Adressen von Uptime Kuma */
+/** https://status.x/status/<slug> → API addresses of Uptime Kuma */
 export function kumaUrls(statusUrl: string) {
   const m = statusUrl.match(/^(https?:\/\/[^/]+)\/status\/([\w-]+)\/?$/);
   return m ? { page: `${m[1]}/api/status-page/${m[2]}`, beats: `${m[1]}/api/status-page/heartbeat/${m[2]}` } : null;
@@ -22,12 +22,12 @@ interface KumaPage {
   publicGroupList?: { name?: string; monitorList?: { id: number; name?: string }[] }[];
   maintenanceList?: unknown[];
 }
-// style: info | warning | danger | primary | light | dark. Nur warning/danger ist eine Störung,
-// „info“ ist z. B. „Die App ist umgezogen“ (angeheftet) und darf kein Banner auslösen.
+// style: info | warning | danger | primary | light | dark. Only warning/danger is an outage,
+// "info" is e.g. a pinned "We have moved" and must not trigger a banner.
 interface KumaIncident { title?: string; content?: string; style?: string; active?: boolean }
 interface KumaBeats { heartbeatList?: Record<string, { status: number }[]> }
 
-/** reine Auswertung (getestet) */
+/** pure evaluation (tested) */
 export function evaluate(page: KumaPage, beats: KumaBeats, group: string): StatusInfo {
   const g = group.trim().toLowerCase();
   const groups = (page.publicGroupList ?? []).filter((x) => (x.name ?? "").toLowerCase().includes(g));
@@ -36,7 +36,7 @@ export function evaluate(page: KumaPage, beats: KumaBeats, group: string): Statu
     for (const m of grp.monitorList ?? []) {
       const list = beats.heartbeatList?.[String(m.id)] ?? [];
       const last = list[list.length - 1];
-      // 0 = ausgefallen (1 = läuft, 2 = prüft noch, 3 = Wartung)
+      // 0 = down (1 = up, 2 = pending, 3 = maintenance)
       if (last?.status === 0) down.push((m.name ?? "Dienst").trim());
     }
   }

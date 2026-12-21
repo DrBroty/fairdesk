@@ -1,6 +1,6 @@
-// Mails an support@: der Cloudflare-Worker gibt sie hierher weiter (POST /api/intern/mail, Schlüssel INTERN_SECRET).
-// Betreff mit [#Nummer] von der Adresse der Anfrage → Antwort in dieser Anfrage. Sonst neue Anfrage.
-// Automatische Mails (Abwesenheit, Unzustellbar, Newsletter) werden nicht angenommen, sonst gibt es Schleifen.
+// Mail to the support address: the Cloudflare worker passes it on (POST /api/intern/mail, key INTERN_SECRET).
+// Subject with [#number] from the address of the request → answer in that request. Otherwise a new request.
+// Automatic mail (out of office, undeliverable, newsletters) is not accepted, it would cause loops.
 import PostalMime from "postal-mime";
 import { config } from "./config";
 import {
@@ -8,22 +8,22 @@ import {
   ticketByNumber, MAX_NAME, MAX_SUBJECT, type Ticket,
 } from "./tickets";
 
-/** höchstens so viele neue Anfragen per Mail je Absender und Tag */
+/** at most this many new requests by mail per sender and day */
 export const MAX_MAIL_TICKETS_PER_DAY = 10;
-/** höchstens so viele Nachrichten je Anfrage und Tag vom Kunden */
+/** at most this many customer messages per request and day */
 export const MAX_MESSAGES_PER_DAY = 30;
 
-/** Was der Worker über den Absender weiß: DMARC-Ergebnis und From-Adresse */
+/** what the worker knows about the sender: DMARC result and From address */
 export type InboundAuth = { dmarc: string | null; headerFrom: string | null };
 
 const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
 
 /**
- * Ist der From-Absender echt? Nur geprüfte Absender dürfen in eine bestehende Anfrage schreiben.
- * - Der Worker schickt `dmarc` mit (auch null): nur „pass“ zählt, und `headerFrom` muss die From-Adresse sein.
- *   null heißt dort „nicht eindeutig“ (keine DMARC-Zeile, zwei From-Zeilen, From passt nicht) → nein.
- * - Feld fehlt ganz: Rückfall auf den Umschlag-Absender aus derselben Domain.
- * - Mehr als eine From-Zeile: nie (Opus-Prüfung 01.12.2026).
+ * Is the From sender genuine? Only verified senders may write into an existing request.
+ * - The worker sends `dmarc` (even if null): only "pass" counts, and `headerFrom` must be the From address.
+ *   null means "inconclusive" there (no DMARC line, two From lines, From does not match) → no.
+ * - Field missing entirely: fall back to an envelope sender from the same domain.
+ * - More than one From line: never.
  */
 export function senderVerified(from: string, envelopeFrom: string, auth: InboundAuth | null, fromHeaders = 1): boolean {
   if (fromHeaders !== 1) return false;
@@ -42,7 +42,7 @@ export type InboundResult =
 
 const NUMBER_TAG = /\[#(\d{3,12})\]/;
 
-/** Abwesenheitsnotiz, Unzustellbar-Meldung, Verteiler: nicht als Anfrage */
+/** out-of-office notice, bounce, mailing list: not a request */
 export function isAutomatic(headers: { key: string; value: string }[], from: string): string | null {
   const h = (k: string) => headers.find((x) => x.key.toLowerCase() === k)?.value.trim().toLowerCase() ?? "";
   const auto = h("auto-submitted");
@@ -55,17 +55,17 @@ export function isAutomatic(headers: { key: string; value: string }[], from: str
   return null;
 }
 
-/** zitierten Verlauf unter einer Antwort abschneiden („Am … schrieb …:“, „> …“, „-----Original Message-----“) */
+/** cut off quoted history below an answer ("On … wrote …:", "> …", "-----Original Message-----") */
 export function stripQuoted(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const cut = lines.findIndex((l, i) => {
     const t = l.trim();
     if (/^(am|on)\s.+(schrieb|wrote)\b.*:?$/i.test(t)) return true;
-    // Gmail bricht „Am … schrieb“ manchmal auf zwei Zeilen um
+    // Gmail sometimes wraps the "On … wrote" line onto two lines
     if (/^(am|on)\s.+/i.test(t) && /(schrieb|wrote).*:$/i.test(lines[i + 1]?.trim() ?? "")) return true;
     if (/^-{2,}\s*(original message|ursprüngliche nachricht|weitergeleitete nachricht|forwarded message)/i.test(t)) return true;
     if (/^(von|from):\s.+/i.test(t) && /^(gesendet|sent|datum|date):\s/i.test(lines[i + 1]?.trim() ?? "")) return true;
-    // Fußzeile unserer eigenen Mails
+    // footer of our own mails
     if (t === "--" && /^(deine anfrage|your request) \[#\d+\]/i.test(lines[i + 1]?.trim() ?? "")) return true;
     return false;
   });
@@ -90,7 +90,7 @@ function htmlToText(html: string) {
 
 export async function handleInboundMail(raw: string, envelopeFrom: string, auth: InboundAuth | null = null): Promise<InboundResult> {
   const mail = await new PostalMime().parse(raw);
-  // Identität = From (nie Reply-To: das trägt jeder Absender frei ein, Audit 01.12.2026). Antworten gehen an From.
+  // Identity = From (never Reply-To: any sender can put anything there). Answers go to From.
   const header = mail.from?.address || envelopeFrom;
   const from = (header || "").trim().toLowerCase();
   if (!looksLikeEmail(from)) return { action: "ignored", reason: "kein Absender" };
@@ -108,9 +108,9 @@ export async function handleInboundMail(raw: string, envelopeFrom: string, auth:
   const num = subject.match(NUMBER_TAG);
   if (num) {
     const ticket = await ticketByNumber(Number(num[1]));
-    // nur von der Adresse, an die wir geschrieben haben (sonst könnte jeder in fremde Anfragen schreiben)
+    // only from the address we wrote to (otherwise anyone could write into other people's requests)
     if (ticket && ticket.email.toLowerCase() === from) {
-      // … und nur, wenn der Absender geprüft ist. Sonst bleibt die Mail im Postfach des Betreibers (keepCopy).
+      // … and only if the sender is verified. Otherwise the mail stays with the operator (keepCopy).
       const fromHeaders = (mail.headers ?? []).filter((h) => h.key.toLowerCase() === "from").length;
       if (!senderVerified(from, envelopeFrom, auth, fromHeaders)) return { action: "ignored", reason: "Absender nicht geprüft (DMARC)" };
       if ((await recentMessages(ticket.id)) >= MAX_MESSAGES_PER_DAY) return { action: "ignored", reason: "zu viele Nachrichten" };

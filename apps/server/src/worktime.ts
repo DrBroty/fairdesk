@@ -1,18 +1,18 @@
-// Rechnen mit Arbeitszeit (für SLA-Fristen, sla.ts). Ohne Datenbank und Einstellungen, damit es sich einzeln testen lässt.
-// Alle Zeiten sind Millisekunden (UTC). Sommerzeit: Beginn und Ende gelten immer als Ortszeit in `tz`.
+// Working time arithmetic (for SLA deadlines, sla.ts). No database or settings, so it can be tested on its own.
+// All times are milliseconds (UTC). Daylight saving: start and end are always local time in `tz`.
 
 export interface WorkHours {
-  /** Wochentage, 1 = Montag … 7 = Sonntag */
+  /** weekdays, 1 = Monday … 7 = Sunday */
   days: number[];
-  /** Ortszeit "HH:MM", from < to */
+  /** local time "HH:MM", from < to */
   from: string;
   to: string;
-  /** IANA-Zeitzone, z. B. Europe/Berlin */
+  /** IANA time zone, e.g. Europe/Berlin */
   tz: string;
 }
 
 const DAY = 86_400_000;
-/** Notbremse: weiter als 20 Jahre rechnet niemand */
+/** safety stop: nobody plans further than 20 years ahead */
 const MAX_DAYS = 366 * 20;
 
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -34,7 +34,7 @@ export function isTimeZone(tz: string) {
   }
 }
 
-/** Abstand der Ortszeit zu UTC in ms */
+/** offset of local time to UTC in ms */
 function offset(ts: number, tz: string) {
   const p: Record<string, number> = {};
   for (const x of formatter(tz).formatToParts(ts)) p[x.type] = Number(x.value);
@@ -43,14 +43,14 @@ function offset(ts: number, tz: string) {
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-/** Ortszeit (Tag seit 1970 + Minuten) → Zeitpunkt */
+/** local time (days since 1970 + minutes) → point in time */
 function local(day: number, min: number, tz: string) {
   const guess = day * DAY + min * 60_000;
   const first = guess - offset(guess, tz);
   return guess - offset(first, tz);
 }
 
-// Arbeitsfenster je Tag merken: Intl ist langsam, und die Liste rechnet viele Anfragen über dieselben Tage
+// Cache the working window per day: Intl is slow, and the list computes many requests over the same days
 const windows = new Map<string, Map<number, [number, number] | null>>();
 function windowOf(day: number, h: WorkHours): [number, number] | null {
   const key = `${h.tz}|${h.days.join("")}|${h.from}|${h.to}`;
@@ -61,7 +61,7 @@ function windowOf(day: number, h: WorkHours): [number, number] | null {
   }
   let w = m.get(day);
   if (w === undefined) {
-    // 1.1.1970 war ein Donnerstag (4)
+    // 1 Jan 1970 was a Thursday (4)
     const weekday = ((((day + 3) % 7) + 7) % 7) + 1;
     w = h.days.includes(weekday) ? [local(day, minutes(h.from), h.tz), local(day, minutes(h.to), h.tz)] : null;
     m.set(day, w);
@@ -69,12 +69,12 @@ function windowOf(day: number, h: WorkHours): [number, number] | null {
   return w;
 }
 
-/** Arbeitszeit zwischen zwei Zeitpunkten. hours = null: rund um die Uhr */
+/** working time between two points in time. hours = null: around the clock */
 export function workBetween(from: number, to: number, hours: WorkHours | null): number {
   if (to <= from) return 0;
   if (!hours) return to - from;
   let sum = 0;
-  // einen Tag früher und später: die Ortszeit kann bis zu 14 Stunden daneben liegen
+  // one day earlier and later: local time can be up to 14 hours off
   const last = Math.floor(to / DAY) + 1;
   for (let d = Math.floor(from / DAY) - 1; d <= last; d++) {
     const w = windowOf(d, hours);
@@ -83,7 +83,7 @@ export function workBetween(from: number, to: number, hours: WorkHours | null): 
   return sum;
 }
 
-/** Zeitpunkt, an dem ab `from` so viel Arbeitszeit vergangen ist */
+/** point in time at which this much working time has passed since `from` */
 export function addWork(from: number, ms: number, hours: WorkHours | null): number {
   if (!hours) return from + ms;
   let left = ms;
@@ -99,16 +99,16 @@ export function addWork(from: number, ms: number, hours: WorkHours | null): numb
 }
 
 export interface Clock {
-  /** Frist. null = Uhr steht und die Frist ist noch nicht um */
+  /** Due date. null = the clock is stopped and the deadline has not passed yet */
   dueAt: number | null;
   over: boolean;
-  /** übrige Arbeitszeit in ms (0 wenn vorbei) */
+  /** remaining working time in ms (0 if overdue) */
   left: number;
 }
 
 /**
- * Frist über mehrere Laufzeiten: Die Uhr läuft nur in `runs` (dazwischen wartet der Support auf den Kunden).
- * `running`: das letzte Stück läuft noch, sein Ende ist jetzt.
+ * Deadline across several runs: the clock only runs in `runs` (in between, support waits for the customer).
+ * `running`: the last run is still going, its end is now.
  */
 export function clock(target: number, runs: [number, number][], running: boolean, hours: WorkHours | null): Clock {
   let left = target;

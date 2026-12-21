@@ -1,7 +1,7 @@
-// Anmeldung per Mail-Link, ohne Passwort.
-// Team (SUPPORT_ADMINS und support.team, Kennung admin:<mail>) sieht das Postfach. Was wer darf: team.ts.
-// Kunden (Kennung kunde:<mail>) sehen nur ihre eigenen Anfragen (gleiche Mail-Adresse). Link bekommt nur, wer schon eine Anfrage hat.
-// Ohne Anmeldung geht weiter der persönliche Link /anfrage#<token> (siehe tickets.ts).
+// Sign-in by mail link, without a password.
+// The team (SUPPORT_ADMINS and support.team, ID admin:<mail>) sees the inbox. Who may do what: team.ts.
+// Customers (ID kunde:<mail>) only see their own requests (same mail address). Only people who already have a request get a link.
+// Without sign-in the personal link /anfrage#<token> still works (see tickets.ts).
 import { config } from "./config";
 import { randomToken, safeEqual, sha256 } from "./crypto";
 import { blindIndex } from "./datacrypt";
@@ -16,11 +16,11 @@ export interface User {
   id: string;
   username: string;
   email: string;
-  /** Rolle im Team, null = Kunde */
+  /** role on the team, null = customer */
   role: Role | null;
 }
 
-/** für die Web-App: team = darf ins Postfach, admin = darf alles */
+/** for the web app: team = may open the inbox, admin = may do everything */
 export const withRole = (u: User) => ({ ...u, team: u.role !== null, admin: u.role === "admin" });
 
 export function readCookie(header: string | null, name: string): string | null {
@@ -48,12 +48,12 @@ export function sessionCookie(token: string, maxAgeMs: number) {
 const usernameOf = (email: string) => email.split("@")[0]!.slice(0, 60);
 
 /**
- * Anmelde-Link verschicken. Gibt immer dasselbe zurück, egal ob die Adresse Admin ist (verrät nichts).
- * Der Link steht im Fragment (#code=…): Mail-Scanner, die ihn nur abrufen, verbrauchen ihn nicht.
+ * Send a sign-in link. Always returns the same, whether or not the address is on the team (reveals nothing).
+ * The code is in the fragment (#code=…): mail scanners that only fetch the link do not use it up.
  */
 export async function requestLoginLink(emailRaw: string): Promise<void> {
   const email = emailRaw.trim().toLowerCase();
-  // Link nur an Team-Adressen und an Adressen mit mindestens einer Anfrage (kein Mail-Versand an Fremde)
+  // Links only go to team addresses and addresses with at least one request (no mail to strangers)
   if (!(await roleOf(email))) {
     const rows = await sql`SELECT 1 FROM support.tickets WHERE email_idx = ${blindIndex(email)} LIMIT 1`;
     if (!rows.length) return;
@@ -82,13 +82,13 @@ export async function requestLoginLink(emailRaw: string): Promise<void> {
   });
 }
 
-/** Link einlösen: gibt den Admin zurück und löscht den Link. Zweimal geht nicht. */
+/** Redeem a link: returns the user and deletes the link. Works only once. */
 export async function redeemLoginLink(token: string): Promise<User | null> {
   if (!token || token.length > 100) return null;
   const rows = await sql`DELETE FROM support.login_links WHERE token_hash = ${sha256(token)} AND expires_at > now() RETURNING email`;
   const email = (rows[0] as { email: string } | undefined)?.email;
   if (!email) return null;
-  // Rolle jetzt prüfen: die Person kann seit dem Verschicken aus dem Team entfernt worden sein (dann Kunde)
+  // Check the role now: the person may have been removed from the team since the mail was sent (then a customer)
   const role = await roleOf(email);
   const id = `${role ? "admin" : "kunde"}:${email}`;
   await sql`
@@ -99,8 +99,8 @@ export async function redeemLoginLink(token: string): Promise<User | null> {
 }
 
 /**
- * Anmeldung mit geprüfter Mail-Adresse von Google, GitHub oder OIDC (oauth.ts).
- * Gleiche Regel wie der Mail-Link: Team (team.ts), Kunden nur mit mindestens einer Anfrage. Sonst null.
+ * Sign-in with a verified mail address from Google, GitHub or OIDC (oauth.ts).
+ * Same rule as the mail link: team (team.ts), customers only with at least one request. Otherwise null.
  */
 export async function signInEmail(emailRaw: string): Promise<User | null> {
   const email = emailRaw.trim().toLowerCase();
@@ -118,7 +118,7 @@ export async function signInEmail(emailRaw: string): Promise<User | null> {
   return { id, username: usernameOf(email), email, role };
 }
 
-/** Notzugang mit SUPPORT_ADMIN_KEY (nur wenn gesetzt und lang genug). Meldet als erster Admin aus SUPPORT_ADMINS an. */
+/** Emergency access with SUPPORT_ADMIN_KEY (only if set and long enough). Signs in as the first admin in SUPPORT_ADMINS. */
 export async function redeemAdminKey(key: string): Promise<User | null> {
   if (config.adminKey.length < 32 || !safeEqual(config.adminKey, key)) return null;
   const email = config.admins[0];
@@ -142,7 +142,7 @@ export async function deleteSession(token: string) {
   await sql`DELETE FROM support.sessions WHERE token_hash = ${sha256(token)}`;
 }
 
-/** angemeldete Person aus dem Cookie, sonst null. Rolle wird jedes Mal frisch gelesen: Änderungen gelten sofort. */
+/** signed-in person from the cookie, otherwise null. The role is read fresh every time: changes apply immediately. */
 export async function getUser(req: Request): Promise<User | null> {
   const token = readCookie(req.headers.get("cookie"), COOKIE);
   if (!token || token.length > 100) return null;
@@ -152,7 +152,7 @@ export async function getUser(req: Request): Promise<User | null> {
   `;
   const u = rows[0] as Omit<User, "role"> | undefined;
   if (!u) return null;
-  // Wer nicht mehr im Team ist, ist sofort draußen
+  // Whoever is no longer on the team is out immediately
   if (u.id.startsWith("admin:")) {
     const role = await roleOf(u.email);
     return role ? { ...u, role } : null;
@@ -161,8 +161,8 @@ export async function getUser(req: Request): Promise<User | null> {
 }
 
 /**
- * Schutz vor fremden Seiten (CSRF): Änderungen nur mit eigenem Origin.
- * Browser schicken Origin bei POST/PUT/PATCH/DELETE immer mit.
+ * Protection against other sites (CSRF): changes only with our own Origin.
+ * Browsers always send Origin with POST/PUT/PATCH/DELETE.
  */
 export function sameOrigin(req: Request) {
   const origin = req.headers.get("origin");
