@@ -7,7 +7,7 @@ Der Code ist öffentlich gedacht: **nie** echte Domains, Server-IPs, Namen, Adre
 
 - Mit dem Nutzer Deutsch, kurz, klare Fakten, beantwortbare Fragen. Keine Textwände.
 - README und `docs/` auf Englisch (international), `README.de.md` auf Deutsch. Commits und PRs auf Deutsch.
-- App-Texte Deutsch + Englisch: `t("Deutsch", "English")` (`utils/i18n.ts`). Admin-Postfach nur Deutsch.
+- Alle App-Texte Deutsch + Englisch, auch das Team-Postfach: `t("Deutsch", "English")` (`utils/i18n.ts`). Fehlermeldungen der API: deutsch im Code, Englisch in `errors-en.ts` (Test prüft jede Meldung).
 - Eigene Arbeit selbst prüfen: `bun test`, `bun run typecheck`, `bun run build`, Diff lesen, UI im Handy- (320/390) und PC-Format ansehen (`node e2e/bilder.cjs`).
 - Nie direkt auf `main` pushen. Nichts öffentlich schalten ohne ausdrückliches Ja des Nutzers.
 - Immer responsiv (ab 320 px), iPhone-PWA mitdenken (safe-area).

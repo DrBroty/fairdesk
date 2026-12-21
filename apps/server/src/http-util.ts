@@ -1,7 +1,10 @@
+import { errorEn } from "./errors-en";
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(data, { status, headers: { "cache-control": "no-store", ...headers } });
 
-export const err = (message: string, status: number, headers: Record<string, string> = {}) => json({ error: message }, status, headers);
+/** Fehler als JSON: deutsch (error) und, wenn bekannt, englisch (errorEn, siehe errors-en.ts) */
+export const err = (message: string, status: number, headers: Record<string, string> = {}) =>
+  json({ error: message, errorEn: errorEn(message) }, status, headers);
 
 export async function body<T = Record<string, unknown>>(req: Request, maxBytes = 5_000_000): Promise<T | null> {
   const len = Number(req.headers.get("content-length") || 0);
