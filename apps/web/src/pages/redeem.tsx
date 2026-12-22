@@ -4,13 +4,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Shell } from "@/components/shell";
 import { api, getConfig, type Config } from "@/utils/api";
+import { takeTarget } from "@/utils/after-login";
 import { useAuth } from "@/utils/auth";
-import { t } from "@/utils/i18n";
+import { LANG, t } from "@/utils/i18n";
 
 /**
  * Sign-in for team and customers (customers then see all their requests). German + English:
  *  /anmelden           enter mail address → link by mail (or emergency access with the key)
  *  /anmelden#code=…    link from the mail → redeem the code at the server
+ *  /anmelden#angemeldet back from Google/GitHub/OIDC, signed in
  *  /anmelden#fehler=…  back from Google/GitHub/OIDC without success (api.ts)
  */
 const OAUTH_ERRORS: Record<string, () => string> = {
@@ -49,6 +51,16 @@ export default function Redeem() {
       setError((OAUTH_ERRORS[fehler] ?? OAUTH_ERRORS.fehler!)());
       return;
     }
+    const finish = async () => {
+      const u = await reload();
+      navigate(takeTarget(!!u?.team), { replace: true });
+    };
+    if (hash.has("angemeldet")) {
+      done.current = true;
+      setRedeeming(true);
+      void finish();
+      return;
+    }
     const code = hash.get("code");
     if (!code) return;
     done.current = true;
@@ -56,10 +68,7 @@ export default function Redeem() {
     // remove the code from the address bar at once (history, sharing)
     history.replaceState(null, "", "/anmelden");
     api("/api/auth/redeem", { json: { code } })
-      .then(async (u) => {
-        await reload();
-        navigate((u as { team?: boolean }).team ? "/admin" : "/anfragen", { replace: true });
-      })
+      .then(finish)
       .catch((e: Error) => {
         setError(e.message);
         setRedeeming(false);
@@ -71,7 +80,7 @@ export default function Redeem() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/link", { json: { email } });
+      await api("/api/auth/link", { json: { email, lang: LANG } });
       setSent(true);
     } catch (err) {
       setError((err as Error).message);
@@ -88,7 +97,7 @@ export default function Redeem() {
       await api("/api/auth/schluessel", { json: { key } });
       await reload();
       toast.success(t("Angemeldet.", "Signed in."));
-      navigate("/admin", { replace: true });
+      navigate(takeTarget(true), { replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {

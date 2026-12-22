@@ -15,6 +15,12 @@ Our answers come by email. You can simply reply to the email or write via the li
 
 ## On this device {#geraet}
 
-This device remembers your requests. You find them on the [start page](/) under **My requests**. On another device, just open the link from the email.
+This device remembers your requests. You find them on the [start page](/) under **My requests**. On another device, open the link from the email or sign in.
 
-> 💡 Lost the link? Write to us via [Report a problem](/artikel/support-kontaktieren#melden) using the same email address.
+Do you share the device? Under [Account](/konto) it can forget your requests again.
+
+## All requests on any device {#anmelden}
+
+[Sign in](/anmelden) with the email address you used to write to us. You get a link by email, there is no password. Then you see all requests for this address.
+
+> 💡 Lost the link? [Sign in](/anmelden) and all your requests are back.

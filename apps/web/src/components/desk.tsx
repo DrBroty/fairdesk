@@ -1,6 +1,7 @@
-import { ArrowLeftRight, Inbox, LogOut, Menu, MessageSquareText, Palette, Tags, ThumbsUp, Timer, Users, X } from "lucide-react";
+import { ArrowLeftRight, Inbox, LogOut, Menu, MessageSquareText, Palette, Tags, ThumbsUp, Timer, UserRound, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { rememberTarget } from "@/utils/after-login";
 import { useAuth, useMaybeUser } from "@/utils/auth";
 import { t } from "@/utils/i18n";
 import { cn } from "@/utils/tw";
@@ -11,12 +12,13 @@ import { Spinner, useConfig, useSignOut } from "./shell";
 
 const items = () => [
   { to: "/admin", icon: Inbox, label: t("Postfach", "Inbox"), admin: false },
-  { to: "/admin/bausteine", icon: MessageSquareText, label: t("Bausteine", "Snippets"), admin: true },
+  { to: "/admin/bausteine", icon: MessageSquareText, label: t("Bausteine", "Snippets"), admin: false },
   { to: "/admin/kategorien", icon: Tags, label: t("Kategorien", "Categories"), admin: true },
-  { to: "/admin/sla", icon: Timer, label: t("Fristen", "Deadlines"), admin: true },
+  { to: "/admin/sla", icon: Timer, label: t("Fristen", "Deadlines"), admin: false },
   { to: "/admin/team", icon: Users, label: t("Team", "Team"), admin: true },
   { to: "/admin/aussehen", icon: Palette, label: t("Aussehen", "Look"), admin: true },
   { to: "/admin/artikel", icon: ThumbsUp, label: t("Feedback", "Feedback"), admin: false },
+  { to: "/admin/konto", icon: UserRound, label: t("Konto", "Account"), admin: false },
 ];
 
 /** /admin and /admin/<id> are both the inbox, the settings pages are not */
@@ -93,21 +95,26 @@ function TopBar() {
 export function Desk({ children, adminOnly, fill }: { children: React.ReactNode; adminOnly?: boolean; fill?: boolean }) {
   const { state } = useAuth();
   const config = useConfig();
+  const { pathname } = useLocation();
   if (state.status === "loading") return <Spinner />;
   const team = state.status === "in" && state.user.team;
+  // signed in, but with an address that is not on the team
+  const customer = state.status === "in" && !team ? state.user.email : null;
   if (!team || (adminOnly && !state.user.admin))
     return (
       <main className="grid min-h-full place-items-center p-6">
         <div className="side-support w-full max-w-md p-8">
           <SupportLogo tile className="size-12 rounded-xl bg-white p-1.5" />
           <h1 className="mt-5 text-3xl font-extrabold tracking-tight">{team ? t("Das dürfen nur Admins", "Admins only") : t("Hier arbeitet der Support", "This is where support works")}</h1>
-          <p className="mt-2 text-desk-muted">
+          <p className="mt-2 break-words text-desk-muted">
             {team
               ? t("Bitte eine Person mit der Rolle Admin, das zu ändern.", "Ask someone with the admin role to change this.")
+              : customer
+              ? t(`Du bist als ${customer} angemeldet. Diese Adresse gehört nicht zum Team.`, `You are signed in as ${customer}. This address is not on the team.`)
               : t(`Melde dich mit deiner Team-Adresse an, um Anfragen an ${config?.productName ?? "uns"} zu beantworten.`, `Sign in with your team address to answer requests to ${config?.productName ?? "us"}.`)}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to={team ? "/admin" : "/anmelden"} className="btn-tactile rounded-md btn-action px-5 py-2.5 font-bold">{team ? t("Zum Postfach", "To the inbox") : t("Anmelden", "Sign in")}</Link>
+            <Link to={team ? "/admin" : customer ? "/anfragen" : "/anmelden"} onClick={() => state.status !== "in" && rememberTarget(pathname)} className="btn-tactile rounded-md btn-action px-5 py-2.5 font-bold">{team ? t("Zum Postfach", "To the inbox") : customer ? t("Meine Anfragen", "My requests") : t("Anmelden", "Sign in")}</Link>
             <Link to="/" className="rounded-md border border-desk-muted px-5 py-2.5 font-semibold">{t("Zur Hilfe", "To the help")}</Link>
           </div>
         </div>

@@ -46,10 +46,12 @@ function Files({ files, right }: { files: MsgFile[]; right: boolean }) {
 /** The server stores system lines in German (tickets are shared by both languages) */
 const SYSTEM_EN: Record<string, string> = {
   "Vom Nutzer als erledigt markiert.": "Marked as solved by the person.",
+  "Vom Support als erledigt markiert.": "Marked as solved by support.",
+  "Vom Support wieder geöffnet.": "Reopened by support.",
   "Ticket in Discord geschlossen.": "Ticket closed in Discord.",
   "Ticket in Discord wieder geöffnet.": "Ticket reopened in Discord.",
 };
-const systemText = (s: string) => t(s, SYSTEM_EN[s] ?? s);
+export const systemText = (s: string) => t(s, SYSTEM_EN[s] ?? s);
 
 /** History of a request. The person is always on the left, support always on the right, for both sides. */
 export function Thread({ messages, team, personName }: { messages: Msg[]; team?: boolean; personName: string }) {

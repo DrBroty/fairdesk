@@ -270,21 +270,21 @@ export async function notifyAdmins(ticket: Ticket, body: string, isNew: boolean,
  */
 export async function notifyCustomer(ticket: Ticket, reply: string): Promise<boolean> {
   const en = isEn(ticket);
+  // Opens with the personal link saved on this device, otherwise after signing in with this address
+  const link = `${config.publicUrl}/anfragen/${ticket.id}`;
   const text = [
     reply.slice(0, MAX_BODY),
     "",
     "--",
-    en
-      ? `Your request ${tag(ticket.number)}. Just reply to this email. If you have a link to your request, you can also answer there.`
-      : `Deine Anfrage ${tag(ticket.number)}. Antworte einfach auf diese Mail. Wenn du einen Link zur Anfrage hast, geht es auch dort.`,
+    en ? `Your request ${tag(ticket.number)}. Just reply to this email or answer here:` : `Deine Anfrage ${tag(ticket.number)}. Antworte einfach auf diese Mail oder hier:`,
+    link,
   ].join("\n");
   const html = mailHtml({
     en,
     titel: `${tag(ticket.number)} ${ticket.subject}`,
     absaetze: [reply.slice(0, MAX_BODY)],
-    hinweis: en
-      ? `Your request ${tag(ticket.number)}. Just reply to this email. If you have a link to your request, you can also answer there.`
-      : `Deine Anfrage ${tag(ticket.number)}. Antworte einfach auf diese Mail. Wenn du einen Link zur Anfrage hast, geht es auch dort.`,
+    knopf: { text: en ? "Open my request" : "Meine Anfrage ansehen", link },
+    hinweis: en ? `Your request ${tag(ticket.number)}. You can also just reply to this email.` : `Deine Anfrage ${tag(ticket.number)}. Du kannst auch einfach auf diese Mail antworten.`,
   });
   return sendMail({ to: ticket.email, subject: `Re: ${tag(ticket.number)} ${ticket.subject}`, text, html });
 }

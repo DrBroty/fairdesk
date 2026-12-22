@@ -26,6 +26,15 @@ export function saveLocalTicket(t: LocalTicket) {
   }
 }
 
+/** forget all of them (account page) */
+export function forgetLocalTickets() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* does not matter */
+  }
+}
+
 export function forgetLocalTicket(token: string) {
   try {
     localStorage.setItem(KEY, JSON.stringify(localTickets().filter((x) => x.token !== token)));

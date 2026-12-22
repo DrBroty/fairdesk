@@ -2,6 +2,7 @@ import { Check, MessageSquarePlus } from "lucide-react";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Shell, Spinner } from "@/components/shell";
+import { useMaybeUser } from "@/utils/auth";
 import { shortDate } from "@/utils/date";
 import { t } from "@/utils/i18n";
 import { useMyTickets, type MyTicket } from "@/utils/my-tickets";
@@ -25,6 +26,7 @@ function Rows({ rows, line }: { rows: MyTicket[]; line: string }) {
 /** Own requests, sorted by whose turn it is: left yours, right ours (same sides as everywhere) */
 export default function Requests() {
   const { list, failed, signedIn } = useMyTickets();
+  const user = useMaybeUser();
 
   useEffect(() => {
     document.title = `${t("Meine Anfragen", "My requests")} · Support`;
@@ -45,6 +47,11 @@ export default function Requests() {
           </Link>
         )}
       </div>
+      {user && (
+        <p className="mt-4 max-w-[65ch] text-lg text-muted-foreground">
+          {t("Alle Anfragen zu ", "All requests for ")}<strong className="break-all text-foreground">{user.email}</strong>{t(" und die von diesem Gerät.", " and the ones from this device.")}
+        </p>
+      )}
       {!signedIn && (
         <p className="mt-4 max-w-[65ch] text-lg text-muted-foreground">
           {t("Hier stehen nur Anfragen von diesem Gerät. ", "This only shows requests from this device. ")}

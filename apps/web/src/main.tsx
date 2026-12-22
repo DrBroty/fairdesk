@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { Toaster } from "sonner";
 import { ConfirmHost } from "./components/confirm";
 import { AuthProvider } from "./utils/auth";
+import Account, { TeamAccount } from "./pages/account";
 import Admin from "./pages/admin";
 import { AdminLook } from "./pages/admin-look";
 import { AdminSla } from "./pages/admin-sla";
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
   { path: "/anfragen", element: <Requests /> },
   { path: "/anfragen/:id", element: <Request /> },
   { path: "/anfrage", element: <Request /> },
+  { path: "/konto", element: <Account /> },
   { path: "/admin", element: <Admin /> },
   { path: "/admin/bausteine", element: <AdminSnippets /> },
   { path: "/admin/artikel", element: <AdminFeedback /> },
@@ -31,6 +33,7 @@ const router = createBrowserRouter([
   { path: "/admin/aussehen", element: <AdminLook /> },
   { path: "/admin/sla", element: <AdminSla /> },
   { path: "/admin/team", element: <AdminTeam /> },
+  { path: "/admin/konto", element: <TeamAccount /> },
   { path: "/admin/:id", element: <Admin /> },
   { path: "/anmelden", element: <Redeem /> },
   { path: "*", element: <NotFound /> },

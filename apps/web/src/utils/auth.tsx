@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api } from "./api";
+import { api, SESSION_CHANGED, type ApiError } from "./api";
 
 export interface User {
   id: string;
+  /** name the team sees */
   username: string;
   email: string;
   /** role on the team (the server checks permissions, team.ts), null = customer */
@@ -15,9 +16,9 @@ export interface User {
 
 type State = { status: "loading" } | { status: "out" } | { status: "in"; user: User };
 
-const Ctx = createContext<{ state: State; reload: () => Promise<void>; logout: () => Promise<void> }>({
+const Ctx = createContext<{ state: State; reload: () => Promise<User | null>; logout: () => Promise<void> }>({
   state: { status: "loading" },
-  reload: async () => {},
+  reload: async () => null,
   logout: async () => {},
 });
 
@@ -28,8 +29,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { user } = await api<{ user: User | null }>("/api/me");
       setState(user ? { status: "in", user } : { status: "out" });
-    } catch {
-      setState({ status: "out" });
+      return user;
+    } catch (e) {
+      // offline for a moment is not signed out
+      setState((s) => (s.status === "in" && (e as ApiError).status === 0 ? s : { status: "out" }));
+      return null;
     }
   }, []);
 
@@ -40,6 +44,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void reload();
+    const check = () => void reload();
+    window.addEventListener(SESSION_CHANGED, check);
+    return () => window.removeEventListener(SESSION_CHANGED, check);
   }, [reload]);
 
   return <Ctx.Provider value={{ state, reload, logout }}>{children}</Ctx.Provider>;

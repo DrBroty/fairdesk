@@ -141,6 +141,17 @@ async function loginPerLink() {
   return { cookie: cookieOf(res), code };
 }
 
+/** sign in with a code put straight into the database: links by mail are limited to 10 per hour and connection */
+async function loginWithCode(email: string) {
+  const code = crypto.randomUUID();
+  const sql = new SQL(DB);
+  await sql`INSERT INTO support.login_links (token_hash, email, expires_at) VALUES (${new Bun.CryptoHasher("sha256").update(code).digest("base64url")}, ${email}, now() + interval '1 minute')`;
+  await sql.close();
+  const res = await call("/api/auth/redeem", { json: { code } });
+  expect(res.status).toBe(200);
+  return { cookie: cookieOf(res), user: await res.json() };
+}
+
 /** form token like the server's (issued 10 s ago) */
 function oldFormToken(ageMs = 10_000) {
   const ts = String(Date.now() - ageMs);
@@ -299,6 +310,9 @@ describe("Problem melden ohne Konto", () => {
     expect(await r.json()).toMatchObject({ ok: true, status: "answered", notified: true });
     const reply = sent.find((m) => m.subject === `Re: [#${number}] ${form.subject}`)!;
     expect(reply.text).toContain("Bitte einmal neu laden.");
+    // the way back to the request, it does not open without signing in or the personal link
+    expect(reply.text).toContain(`${BASE}/anfragen/${ticketId}`);
+    expect((await call("/api/meine/lesen", { json: { id: ticketId } })).status).toBe(401);
     const d = await (await call("/api/anfrage/lesen", { json: { token: access } })).json();
     expect(d.ticket.status).toBe("answered");
     expect(d.messages.map((m: { body: string }) => m.body)).not.toContain("Nur intern");
@@ -311,7 +325,7 @@ describe("Problem melden ohne Konto", () => {
   test("status for saved links, person marks the request as solved, writing reopens it", async () => {
     const state = async (tokens: unknown[]) => (await (await call("/api/anfrage/stand", { json: { tokens } })).json()).tickets;
     const list = await state([access, "falsch", 7]);
-    expect(list).toEqual([{ number, subject: form.subject, status: "answered", updatedAt: expect.any(String) }, null, null]);
+    expect(list).toEqual([{ id: ticketId, number, subject: form.subject, status: "answered", updatedAt: expect.any(String) }, null, null]);
     expect((await call("/api/anfrage/stand", { json: { tokens: [access] }, origin: null })).status).toBe(403);
 
     expect((await call("/api/anfrage/erledigt", { json: { token: "falsch" } })).status).toBe(404);
@@ -711,7 +725,7 @@ describe("Anmelden mit Google, GitHub, OIDC", () => {
     const { state, cookie } = await start();
     const r = await go(`/api/auth/oauth/oidc/callback?code=code-admin&state=${state}`, cookie);
     expect(r.status).toBe(302);
-    expect(loc(r)).toBe("/admin");
+    expect(loc(r)).toBe("/anmelden#angemeldet");
     const me = await (await call("/api/me", { cookie: cookieOf(r) })).json();
     expect(me.user).toMatchObject({ email: ADMIN, admin: true });
     // the state cookie is deleted, the same flow does not work twice (the provider's code is used up too)
@@ -744,7 +758,7 @@ describe("Anmelden mit Google, GitHub, OIDC", () => {
     expect(r1.status).toBe(200);
     const s = await start();
     const r = await go(`/api/auth/oauth/oidc/callback?code=code-kunde&state=${s.state}`, s.cookie);
-    expect(loc(r)).toBe("/anfragen");
+    expect(loc(r)).toBe("/anmelden#angemeldet");
     const me = await (await call("/api/me", { cookie: cookieOf(r) })).json();
     expect(me.user).toMatchObject({ email: "sso-kunde@example.com", admin: false });
   });
@@ -903,8 +917,77 @@ describe("Team und Rollen", () => {
 
   test("Kunden kommen nicht ins Postfach", async () => {
     await newTicket("rolle3@example.com");
-    const k = (await loginAs("rolle3@example.com"))!;
+    const k = await loginWithCode("rolle3@example.com");
     expect(k.user).toMatchObject({ role: null, team: false, admin: false });
     expect((await call("/api/admin/anfragen", { cookie: k.cookie })).status).toBe(403);
+  });
+
+  test("Kunde kommt ins Team: gleiche Anmeldung reicht, Entfernen wirft raus", async () => {
+    const { cookie } = await login();
+    await newTicket("wechsel@example.com");
+    const k = await loginWithCode("wechsel@example.com");
+    expect((await call("/api/admin/anfragen", { cookie: k.cookie })).status).toBe(403);
+    await call("/api/admin/team", { cookie, json: { email: "wechsel@example.com", role: "agent" } });
+    expect((await (await call("/api/me", { cookie: k.cookie })).json()).user).toMatchObject({ role: "agent", team: true });
+    expect((await call("/api/admin/anfragen", { cookie: k.cookie })).status).toBe(200);
+    await call("/api/admin/team/entfernen", { cookie, json: { email: "wechsel@example.com" } });
+    expect((await call("/api/admin/anfragen", { cookie: k.cookie })).status).toBe(401);
+  });
+
+  test("erledigen und wieder öffnen ohne Antwort steht im Verlauf, auch für den Kunden", async () => {
+    const { cookie } = await login();
+    const id = await newTicket("verlauf@example.com");
+    const patch = (status: string) => call(`/api/admin/anfragen/${id}`, { cookie, method: "PATCH", json: { status } });
+    for (const s of ["closed", "closed", "open", "answered", "open"]) expect((await patch(s)).status).toBe(200);
+    const k = await loginWithCode("verlauf@example.com");
+    const d = await (await call("/api/meine/lesen", { cookie: k.cookie, json: { id } })).json();
+    expect(d.ticket.status).toBe("open");
+    expect(d.messages.map((m: { body: string }) => m.body).slice(1)).toEqual(["Vom Support als erledigt markiert.", "Vom Support wieder geöffnet."]);
+  });
+});
+
+describe("Konto", () => {
+  test("Name im Team: verschlüsselt, steht an Antworten, Kunden sehen ihn nicht", async () => {
+    const { cookie } = await login();
+    expect((await call("/api/konto")).status).toBe(401);
+    expect(await (await call("/api/konto", { cookie })).json()).toMatchObject({ email: ADMIN, name: "admin", role: "admin" });
+    expect((await call("/api/konto", { cookie, method: "PATCH", json: { name: 7 } })).status).toBe(400);
+    expect((await call("/api/konto", { cookie, method: "PATCH", json: { name: "  Alex\nMuster " } })).status).toBe(200);
+    expect((await (await call("/api/me", { cookie })).json()).user.username).toBe("Alex Muster");
+    // survives the next sign-in
+    const again = await login();
+    expect((await (await call("/api/me", { cookie: again.cookie })).json()).user.username).toBe("Alex Muster");
+    const sql = new SQL(DB);
+    const [u] = await sql`SELECT display_name FROM support.users WHERE id = ${`admin:${ADMIN}`}`;
+    await sql.close();
+    expect(u.display_name).toStartWith("v1:");
+
+    const r = await (await call("/api/anfragen", { json: { subject: "Konto-Test", body: "Text mit genug Zeichen.", category: "frage", email: "konto@example.com", form: oldFormToken() } })).json();
+    await call(`/api/admin/anfragen/${r.id}/antworten`, { cookie, json: { body: "Hallo!" } });
+    expect((await (await call(`/api/admin/anfragen/${r.id}`, { cookie })).json()).messages.at(-1).name).toBe("Alex Muster");
+    expect(JSON.stringify(await (await call("/api/anfrage/lesen", { json: { token: r.access } })).json())).not.toContain("Alex");
+
+    await call("/api/konto", { cookie, method: "PATCH", json: { name: "" } });
+    expect((await (await call("/api/me", { cookie })).json()).user.username).toBe("admin");
+  });
+
+  test("alle anderen Geräte abmelden, Kunden haben keinen Team-Namen", async () => {
+    const mails = sent.length;
+    await call("/api/auth/link", { json: { email: "konto@example.com", lang: "en" } });
+    await Bun.sleep(100);
+    const mail = sent.slice(mails).find((m) => m.to === "konto@example.com")!;
+    expect(mail.subject).toBe("Sign in to Acme support");
+    const k = cookieOf(await call("/api/auth/redeem", { json: { code: mail.text.match(/#code=([\w-]+)/)![1]! } }));
+    expect(await (await call("/api/konto", { cookie: k })).json()).toMatchObject({ email: "konto@example.com", role: null, devices: 1 });
+    expect((await call("/api/konto", { cookie: k, method: "PATCH", json: { name: "Chef" } })).status).toBe(403);
+
+    const a = (await login()).cookie;
+    const b = (await login()).cookie;
+    expect((await (await call("/api/konto", { cookie: a })).json()).devices).toBeGreaterThan(1);
+    expect((await call("/api/konto/andere-abmelden", { cookie: a, json: {} })).status).toBe(200);
+    expect((await (await call("/api/konto", { cookie: a })).json()).devices).toBe(1);
+    expect((await call("/api/konto", { cookie: b })).status).toBe(401);
+    // other people stay signed in
+    expect((await call("/api/konto", { cookie: k })).status).toBe(200);
   });
 });

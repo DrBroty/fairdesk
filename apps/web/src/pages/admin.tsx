@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ChevronLeft, Hash, Lock, Mail, MessageSquareText, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, Hash, Lock, Mail, MessageSquareText, RotateCcw, Search, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -6,9 +6,9 @@ import { ask } from "@/components/confirm";
 import { Desk } from "@/components/desk";
 import { PriorityBadge } from "@/components/priority-badge";
 import { Spinner } from "@/components/shell";
-import { ReplyBox, Thread, type Msg } from "@/components/thread";
+import { ReplyBox, systemText, Thread, type Msg } from "@/components/thread";
 import { TurnBar, TurnMark, type Status } from "@/components/turn";
-import { api } from "@/utils/api";
+import { api, type ApiError } from "@/utils/api";
 import { useMaybeUser } from "@/utils/auth";
 import { categoryLabel, useCategories } from "@/utils/categories";
 import { longDate, shortDate } from "@/utils/date";
@@ -111,7 +111,7 @@ function SnippetMenu({ name, insert }: { name: string; insert: (s: string) => vo
           {list === null ? (
             <Spinner />
           ) : list.length === 0 ? (
-            <p className="p-4 text-[15px] text-muted-foreground">{t("Noch keine Textbausteine.", "No canned replies yet.")}</p>
+            <p className="p-4 text-[15px] text-muted-foreground">{t("Noch keine Textbausteine.", "No canned replies yet.")} {!admin && t("Admins können welche anlegen.", "Admins can create some.")}</p>
           ) : (
             <ul className="max-h-72 overflow-y-auto py-1">
               {list.map((sn) => (
@@ -154,7 +154,7 @@ function List({ activeId, filter, setFilter, q, setQ, rows, counts }: { activeId
       <div className="space-y-3 p-4">
         <h1 className="flex items-baseline justify-between gap-3 text-3xl font-extrabold tracking-tight">
           {FILTERS.find((f) => f.id === filter)!.long()}
-          {filter !== "all" && <span className="tabular-nums">{counts[filter] ?? 0}</span>}
+          {(q || filter !== "all") && <span className="tabular-nums">{q ? (rows?.length ?? "") : (counts[filter] ?? 0)}</span>}
         </h1>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2" />
@@ -186,7 +186,14 @@ function List({ activeId, filter, setFilter, q, setQ, rows, counts }: { activeId
         {rows === null ? (
           <Spinner />
         ) : rows.length === 0 ? (
-          <p className="p-6 text-lg text-muted-foreground">{q ? t(`Nichts gefunden zu „${q}“.`, `Nothing found for “${q}”.`) : EMPTY[filter]()}</p>
+          <div className="p-6">
+            <p className="text-lg text-muted-foreground">{q ? t(`Nichts gefunden zu „${q}“.`, `Nothing found for “${q}”.`) : EMPTY[filter]()}</p>
+            {q && filter !== "all" && (
+              <button type="button" onClick={() => setFilter("all")} className="btn-outline mt-4 flex h-11 items-center gap-2 rounded-md px-4 font-semibold">
+                <Search className="size-4" /> {t("In allen Anfragen suchen", "Search all requests")}
+              </button>
+            )}
+          </div>
         ) : (
           <ul className="divide-y divide-border">
             {rows.map((r) => (
@@ -204,7 +211,7 @@ function List({ activeId, filter, setFilter, q, setQ, rows, counts }: { activeId
                     </span>
                     <span className="shrink-0 text-sm tabular-nums text-muted-foreground">#{r.number}, {shortDate(r.updatedAt)}</span>
                   </span>
-                  <span className="mt-1 line-clamp-1 text-[15px] text-muted-foreground">{r.preview}</span>
+                  <span className="mt-1 line-clamp-1 text-[15px] text-muted-foreground">{systemText(r.preview ?? "")}</span>
                   {(filter === "all" || r.due) && (
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                       {filter === "all" && <TurnMark status={r.status} team />}
@@ -228,6 +235,9 @@ function Facts({ tk, canAnswer, admin, patch, remove }: { tk: Detail["ticket"]; 
   const categories = useCategories();
   const name = "text-[15px] text-muted-foreground";
   const rows = [
+    // without the right to change them these are plain facts, not fields
+    [t("Priorität", "Priority"), canAnswer ? "" : PRIORITIES.find((p) => p.id === tk.priority)!.name()],
+    [t("Thema", "Topic"), canAnswer ? "" : categoryLabel(categories, tk.category)],
     [t("Eingang", "Received"), `${longDate(tk.createdAt)}, ${tk.source === "mail" ? t("per Mail", "by email") : tk.source === "discord" ? t("aus Discord", "from Discord") : t("über die Seite", "via the website")}`],
     [t("Sprache", "Language"), tk.meta.lang === "en" ? t("Englisch", "English") : tk.meta.lang === "de" ? t("Deutsch", "German") : ""],
     ["App", [tk.meta.app, tk.meta.build].filter(Boolean).join(", ")],
@@ -249,20 +259,22 @@ function Facts({ tk, canAnswer, admin, patch, remove }: { tk: Detail["ticket"]; 
           {tk.sla.resolve && <DueLine due={{ kind: "resolve", ...tk.sla.resolve }} />}
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-        <label className="block">
-          <span className={name}>{t("Priorität", "Priority")}</span>
-          <select value={tk.priority} disabled={!canAnswer} onChange={(e) => patch({ priority: e.target.value as Priority })} className="field mt-1 h-11 py-0! font-semibold">
-            {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.name()}</option>)}
-          </select>
-        </label>
-        <label className="block">
-          <span className={name}>{t("Thema", "Topic")}</span>
-          <select value={tk.category} disabled={!canAnswer} onChange={(e) => patch({ category: e.target.value })} className="field mt-1 h-11 py-0! font-semibold">
-            {categories.filter((c) => c.active || c.id === tk.category).map((c) => <option key={c.id} value={c.id}>{categoryLabel(categories, c.id)}</option>)}
-          </select>
-        </label>
-      </div>
+      {canAnswer && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+          <label className="block">
+            <span className={name}>{t("Priorität", "Priority")}</span>
+            <select value={tk.priority} onChange={(e) => patch({ priority: e.target.value as Priority })} className="field mt-1 h-11 py-0! font-semibold">
+              {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.name()}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className={name}>{t("Thema", "Topic")}</span>
+            <select value={tk.category} onChange={(e) => patch({ category: e.target.value })} className="field mt-1 h-11 py-0! font-semibold">
+              {categories.filter((c) => c.active || c.id === tk.category).map((c) => <option key={c.id} value={c.id}>{categoryLabel(categories, c.id)}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
       <dl className="space-y-2 text-[15px]">
         {rows.map(([k, v]) => (
           <div key={k}>
@@ -305,6 +317,7 @@ function TicketView({ id, nextId, onChanged }: { id: string; nextId: string | nu
   const user = useMaybeUser();
   const canAnswer = user?.role === "admin" || user?.role === "agent";
   const [data, setData] = useState<Detail | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState(false);
   /** look at the request the way the person sees it */
   const [theirs, setTheirs] = useState(false);
@@ -314,9 +327,14 @@ function TicketView({ id, nextId, onChanged }: { id: string; nextId: string | nu
     api<Detail>(`/api/admin/anfragen/${id}`)
       .then((d) => {
         setData(d);
+        setError(null);
         document.title = `#${d.ticket.number} · ${t("Support-Postfach", "Support inbox")}`;
       })
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: ApiError) => {
+        // gone (deleted meanwhile). Anything else is temporary, the next check in 30 s tries again.
+        if (e.status === 404) setData(null);
+        setError(e.message);
+      });
   }, [id]);
 
   useEffect(() => {
@@ -383,7 +401,15 @@ function TicketView({ id, nextId, onChanged }: { id: string; nextId: string | nu
     }
   }
 
-  if (!data) return <Spinner />;
+  if (!data)
+    return error ? (
+      <div className="p-6 sm:p-10" role="alert">
+        <p className="flex items-start gap-2.5 text-xl font-bold"><TriangleAlert className="mt-1 size-5 shrink-0 text-orange" /> {error}</p>
+        <Link to="/admin" className="btn-outline mt-5 inline-flex h-11 items-center rounded-md px-4 font-semibold">{t("Zur Liste", "Back to the list")}</Link>
+      </div>
+    ) : (
+      <Spinner />
+    );
   const tk = data.ticket;
   const person = tk.name.trim().split(/\s+/)[0] || t("Die Person", "The person");
   const facts = <Facts tk={tk} canAnswer={canAnswer} admin={!!user?.admin} patch={(c) => void patch(c)} remove={() => void remove()} />;
@@ -409,6 +435,14 @@ function TicketView({ id, nextId, onChanged }: { id: string; nextId: string | nu
             {tk.subject} <span className="whitespace-nowrap font-normal tabular-nums text-muted-foreground">#{tk.number}</span>
           </h1>
           <div className="mt-3"><TurnBar status={tk.status} person={person} team={!theirs} /></div>
+          {/* phones and tablets: urgent things must not hide in the folded details */}
+          {!theirs && (tk.priority === "urgent" || tk.priority === "high" || tk.sla?.first || tk.sla?.resolve) && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 xl:hidden">
+              <PriorityBadge priority={tk.priority} />
+              {tk.sla?.first && <DueLine due={{ kind: "first", ...tk.sla.first }} />}
+              {tk.sla?.resolve && <DueLine due={{ kind: "resolve", ...tk.sla.resolve }} />}
+            </p>
+          )}
           {!theirs && (
             <details className="group mt-3 rounded-xl border border-border xl:hidden">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 font-semibold [&::-webkit-details-marker]:hidden">
@@ -476,7 +510,7 @@ function TicketView({ id, nextId, onChanged }: { id: string; nextId: string | nu
 }
 
 /** Nothing selected (PC): how many wait, and the way to the first one */
-function Start({ first, waiting }: { first: string | null; waiting: number }) {
+function Start({ first, waiting, canAnswer }: { first: string | null; waiting: number; canAnswer: boolean }) {
   const key = "rounded-md border border-control-border px-2 py-0.5 font-bold";
   return (
     <div className="grid h-full place-items-center p-8">
@@ -490,7 +524,8 @@ function Start({ first, waiting }: { first: string | null; waiting: number }) {
           </Link>
         )}
         <p className="mt-10 leading-loose text-muted-foreground">
-          <kbd className={key}>J</kbd> {t("nächste", "next")}, <kbd className={key}>K</kbd> {t("vorige", "previous")}, <kbd className={key}>R</kbd> {t("antworten", "reply")}, <kbd className={key}>{t("Strg", "Ctrl")} + Enter</kbd> {t("senden", "send")}
+          <kbd className={key}>J</kbd> {t("nächste", "next")}, <kbd className={key}>K</kbd> {t("vorige", "previous")}
+          {canAnswer && <>, <kbd className={key}>R</kbd> {t("antworten", "reply")}, <kbd className={key}>{t("Strg", "Ctrl")} + Enter</kbd> {t("senden", "send")}</>}
         </p>
       </div>
     </div>
@@ -500,6 +535,7 @@ function Start({ first, waiting }: { first: string | null; waiting: number }) {
 function Workspace() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const user = useMaybeUser();
   const [filter, setFilter] = useState<Filter>("open");
   const [q, setQ] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -518,10 +554,10 @@ function Workspace() {
           if (stop) return;
           setRows(r.tickets);
           setCounts(r.counts);
-        })
-        .catch((e: Error) => toast.error(e.message));
-    const timer = setTimeout(load, q ? 250 : 0);
-    const poll = setInterval(() => document.visibilityState === "visible" && void load(), 30_000);
+        });
+    // only the first load reports an error, the repeated check stays quiet and tries again
+    const timer = setTimeout(() => load().catch((e: Error) => !stop && toast.error(e.message)), q ? 250 : 0);
+    const poll = setInterval(() => document.visibilityState === "visible" && void load().catch(() => {}), 30_000);
     return () => {
       stop = true;
       clearTimeout(timer);
@@ -559,7 +595,7 @@ function Workspace() {
         <List activeId={id} filter={filter} setFilter={(f) => { setRows(null); setFilter(f); }} q={q} setQ={setQ} rows={rows} counts={counts} />
       </section>
       <main className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto lg:overflow-hidden", !id && "hidden lg:block")}>
-        {id ? <TicketView key={id} id={id} nextId={next} onChanged={() => setReloadKey((k) => k + 1)} /> : rows && <Start first={ids[0] ?? null} waiting={counts.open ?? 0} />}
+        {id ? <TicketView key={id} id={id} nextId={next} onChanged={() => setReloadKey((k) => k + 1)} /> : rows && <Start first={rows.find((r) => r.status === "open")?.id ?? null} waiting={counts.open ?? 0} canAnswer={user?.role !== "viewer"} />}
       </main>
     </div>
   );

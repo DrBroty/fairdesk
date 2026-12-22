@@ -2,7 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/shell";
-import { AdminPage } from "@/pages/admin-tools";
+import { AdminPage, AdminsOnly } from "@/pages/admin-tools";
 import { api } from "@/utils/api";
 import { useMaybeUser } from "@/utils/auth";
 import { LANG, t } from "@/utils/i18n";
@@ -37,7 +37,8 @@ const zones = (current: string) => [...new Set([current, "UTC", ...(Intl.support
 const dayName = (d: number, style: "short" | "long") => new Date(Date.UTC(2024, 0, d)).toLocaleDateString(LANG === "en" ? "en-GB" : "de-DE", { weekday: style, timeZone: "UTC" }).replace(".", "");
 
 export function AdminSla() {
-  const isAdmin = useMaybeUser()?.admin;
+  const user = useMaybeUser();
+  const isTeam = !!user?.team;
   const [enabled, setEnabled] = useState(false);
   const [texts, setTexts] = useState<Record<string, string> | null>(null);
   const [useHours, setUseHours] = useState(false);
@@ -45,7 +46,7 @@ export function AdminSla() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isTeam) return;
     api<Settings>("/api/admin/sla")
       .then((s) => {
         setEnabled(s.enabled);
@@ -54,7 +55,7 @@ export function AdminSla() {
         if (s.hours) setHours(s.hours);
       })
       .catch((e: Error) => toast.error(e.message));
-  }, [isAdmin]);
+  }, [isTeam]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -77,14 +78,16 @@ export function AdminSla() {
   const box = "size-5 shrink-0 accent-support";
 
   return (
-    <AdminPage adminOnly title={t("Fristen (SLA)", "Deadlines (SLA)")} intro={t(
+    <AdminPage title={t("Fristen (SLA)", "Deadlines (SLA)")} intro={t(
           "Wie schnell Anfragen beantwortet und gelöst sein sollen. Die Uhr steht, solange der Kunde dran ist. Admins und Agenten bekommen eine Mail, wenn eine Frist bald abläuft und wenn sie vorbei ist.",
           "How fast requests should be answered and solved. The clock stops while you wait for the customer. Admins and agents get an email when a deadline is close and when it has passed.",
         )}>
       {texts === null ? (
         <Spinner />
       ) : (
-        <form onSubmit={save} className="mt-8 max-w-2xl space-y-8">
+        <form onSubmit={save} className="mt-8 max-w-2xl">
+          {!user?.admin && <div className="mb-8"><AdminsOnly /></div>}
+          <fieldset disabled={!user?.admin} className="min-w-0 space-y-8">
           <label className={check}>
             <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className={box} />
             {t("Fristen einschalten", "Turn deadlines on")}
@@ -164,9 +167,10 @@ export function AdminSla() {
             )}
           </fieldset>
 
-          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile btn-action rounded-md px-5 font-semibold disabled:opacity-50">
+          {user?.admin && <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile btn-action rounded-md px-5 font-semibold disabled:opacity-50">
             {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
-          </button>
+          </button>}
+          </fieldset>
         </form>
       )}
     </AdminPage>

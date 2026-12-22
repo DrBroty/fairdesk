@@ -1,5 +1,5 @@
 import { getArticle, isLang, listArticles, searchArticles, type Lang } from "./articles";
-import { COOKIE, createSession, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, signInEmail, withRole, type User } from "./auth";
+import { COOKIE, createSession, deleteOtherSessions, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, sessionCount, setDisplayName, signInEmail, withRole, type User } from "./auth";
 import { config } from "./config";
 import { safeEqual } from "./crypto";
 import { sql } from "./db";
@@ -136,7 +136,8 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return new Response(null, {
       status: 302,
       headers: [
-        ["location", user.role ? "/admin" : "/anfragen"],
+        // the web app goes on to the inbox or the own requests, or back to the page that asked for the sign-in
+        ["location", "/anmelden#angemeldet"],
         ["set-cookie", sessionCookie(token, config.sessionMs)],
         ["set-cookie", clearStateCookie()],
         ["cache-control", "no-store"],
@@ -151,11 +152,11 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
 
   // Sign-in link by mail. Always the same answer, whether or not the address is on the team.
   if (path === "/api/auth/link" && method === "POST") {
-    const data = await body<{ email?: unknown }>(req, 2_000);
+    const data = await body<{ email?: unknown; lang?: unknown }>(req, 2_000);
     const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
     if (!looksLikeEmail(email)) return err("Bitte eine gültige Mail-Adresse eingeben.", 400);
     if (!loginPerIp.take(clientIp(req, directIp)) || !loginPerMail.take(email)) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
-    await requestLoginLink(email);
+    await requestLoginLink(email, data?.lang === "en");
     return json({ ok: true });
   }
 
@@ -262,11 +263,27 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     const data = await body<{ tokens?: unknown }>(req, 10_000);
     const tokens = Array.isArray(data?.tokens) ? data.tokens.slice(0, 50) : [];
     const list = await Promise.all(tokens.map((x) => (typeof x === "string" ? ticketByAccess(x) : null)));
-    return json({ tickets: list.map((t) => (t ? { number: t.number, subject: t.subject, status: t.status, updatedAt: t.updated_at } : null)) });
+    return json({ tickets: list.map((t) => (t ? { id: t.id, number: t.number, subject: t.subject, status: t.status, updatedAt: t.updated_at } : null)) });
   }
 
   // ---------- signed in ----------
   if (!user) return err("Nicht angemeldet.", 401);
+
+  // Account: who am I, where am I signed in. The team can choose a name (customers never see it).
+  if (path === "/api/konto" && method === "GET") {
+    return json({ email: user.email, name: user.username, role: user.role, devices: await sessionCount(user.id) });
+  }
+  if (path === "/api/konto" && method === "PATCH") {
+    if (!user.role) return err("Nur für den Support.", 403);
+    const data = await body<{ name?: unknown }>(req, 2_000);
+    if (typeof data?.name !== "string") return err("Bitte einen Namen eingeben.", 400);
+    await setDisplayName(user.id, oneLine(data.name, MAX_NAME));
+    return json({ ok: true });
+  }
+  if (path === "/api/konto/andere-abmelden" && method === "POST") {
+    await deleteOtherSessions(user.id, req);
+    return json({ ok: true });
+  }
 
   // Customers (and the team) only see requests with their own mail address here
   if (path === "/api/meine/anfragen" && method === "GET") {
@@ -431,7 +448,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
 
   // "Did this help?": counts per article + comments
   if (path === "/api/admin/artikel-feedback" && method === "GET") {
-    const titles = new Map((await listArticles("de")).map((a) => [a.slug, a.title]));
+    const titles = new Map((await listArticles(langOf(url))).map((a) => [a.slug, a.title]));
     const stats = await feedbackStats();
     return json({
       perArticle: stats.perArticle.map((r) => ({ ...r, title: titles.get(r.slug) ?? r.slug })),
@@ -510,11 +527,14 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
 
   if (!m[2] && method === "PATCH") {
     const data = await body<{ status?: unknown; category?: unknown; priority?: unknown }>(req, 1_000);
-    if (isStatus(data?.status)) {
-      await setStatus(t.id, data.status);
+    if (isStatus(data?.status) && data.status !== t.status) {
+      // finished or reopened without an answer: a line in the history, both sides see what happened
+      const line = data.status === "closed" ? "Vom Support als erledigt markiert." : t.status === "closed" ? "Vom Support wieder geöffnet." : null;
+      if (line) await addMessage(t, { author: "system", userId: user.id, authorName: "", body: line, via: "web", status: data.status });
+      else await setStatus(t.id, data.status);
       // from Discord: closing also closes the thread, reopening opens it
-      if (data.status === "closed" && t.status !== "closed") void toDiscord(t, { close: true });
-      if (data.status !== "closed" && t.status === "closed") void toDiscord(t, { reopen: true });
+      if (data.status === "closed") void toDiscord(t, { close: true });
+      if (t.status === "closed") void toDiscord(t, { reopen: true });
     }
     if (isPriority(data?.priority)) await setPriority(t.id, data.priority);
     if (await isKnownCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data!.category as string} WHERE id = ${t.id}`;

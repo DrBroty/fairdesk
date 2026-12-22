@@ -6,6 +6,7 @@ Gilt für jede Änderung an der Oberfläche (`apps/web`). Idee: **zwei Seiten, e
 
 - **Drei Farben, drei Aufgaben:** Die **Person, die fragt**, hat eine helle Farbe und steht **immer links**. Der **Support** hat eine dunkle Farbe und steht **immer rechts**. Die **dritte Farbe** zeigt den einen wichtigsten Knopf.
 - Welche Farben das sind, bestimmt das Thema (Abschnitt 3). Die Aufgaben bleiben in jedem Thema gleich: im Logo, auf der Startseite, in den Nachrichten und in „Wer ist dran?“.
+- **Bei jeder Änderung fragen:** Was muss die Person sehen? Was muss der Support sehen (Admin, Agent, Lesen)? Wer etwas nicht darf, sieht den Stand als Text und keinen gesperrten Knopf.
 - Beide Seiten sehen denselben Stand mit denselben Worten: „Du bist dran“, „Wir sind dran“, „Erledigt“. Keine anderen Status-Namen erfinden.
 - Farbe trägt Bedeutung. Die drei Farben nie als Deko und nie vertauscht.
 - **Form einer Seite:** große runde Ecken, die untere Ecke auf der eigenen Seite ist eckig, wie bei einer Sprechblase. `.side-user`, `.side-support` oder in Nachrichten `rounded-bl-[0.25rem]` / `rounded-br-[0.25rem]`.
@@ -21,6 +22,7 @@ Gemeinsam sind Farben, Schrift, Knöpfe und Felder. Der Aufbau richtet sich nach
 | Meine Anfragen | Zwei Spalten: Du bist dran / Wir sind dran, darunter Erledigt |
 | Anfrage | Gespräch mit „Wer ist dran?“ oben |
 | Artikel | Ruhige Lesespalte mit Inhaltsverzeichnis |
+| Konto | Ruhige Liste: links das Thema, rechts Stand und Knopf (`/konto`, Team `/admin/konto`) |
 | Postfach | Arbeitsplatz: Leiste in der Support-Farbe, Liste, Gespräch, Angaben |
 
 Neue Seite: zuerst den Zweck festlegen, dann den Aufbau. Keine Kartenraster als Vorlage, keine Verläufe, kein Glas, keine Deko.

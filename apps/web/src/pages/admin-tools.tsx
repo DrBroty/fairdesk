@@ -10,11 +10,15 @@ import { useAuth } from "@/utils/auth";
 import { getCategories } from "@/utils/categories";
 import { shortDate } from "@/utils/date";
 import { LANG, t } from "@/utils/i18n";
+import { ROLES, type Role } from "@/utils/roles";
 import { cn } from "@/utils/tw";
 
 // Canned replies, categories, team and article feedback in the inbox. German + English (t()).
 
 const field = "field";
+
+/** for agents and viewers on pages they may read but not change */
+export const AdminsOnly = () => <p className="rounded-xl bg-secondary p-4">{t("Du kannst das ansehen. Ändern können es nur Admins.", "You can view this. Only admins can change it.")}</p>;
 
 /** Frame for the settings pages: checks the role, title and one line of explanation */
 export function AdminPage({ title, intro, adminOnly, children }: { title: string; intro?: React.ReactNode; adminOnly?: boolean; children: React.ReactNode }) {
@@ -84,11 +88,12 @@ export function AdminSnippets() {
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const { state } = useAuth();
   const isAdmin = state.status === "in" && state.user.admin;
+  const isTeam = state.status === "in" && state.user.team;
 
   const load = () => api<Snippet[]>("/api/admin/bausteine").then(setList).catch((e: Error) => toast.error(e.message));
   useEffect(() => {
-    if (isAdmin) void load();
-  }, [isAdmin]);
+    if (isTeam) void load();
+  }, [isTeam]);
 
   async function remove(sn: Snippet) {
     if (!(await ask({ title: t(`Textbaustein „${sn.title}“ löschen?`, `Delete canned reply “${sn.title}”?`), text: t("Das geht nicht rückgängig.", "This cannot be undone."), confirmLabel: t("Löschen", "Delete"), cancelLabel: t("Abbrechen", "Cancel"), danger: true }))) return;
@@ -104,9 +109,11 @@ export function AdminSnippets() {
   }
 
   return (
-    <AdminPage adminOnly title={t("Textbausteine", "Canned replies")} intro={t("Fertige Antworten. Im Antwort-Feld über „Baustein“ einfügen.", "Ready-made answers. Insert them with “Snippet” in the answer box.")}>
+    <AdminPage title={t("Textbausteine", "Canned replies")} intro={t("Fertige Antworten. Im Antwort-Feld über „Baustein“ einfügen.", "Ready-made answers. Insert them with “Snippet” in the answer box.")}>
       <div className="mt-8 space-y-3">
-        {editing === "new" ? (
+        {!isAdmin ? (
+          <AdminsOnly />
+        ) : editing === "new" ? (
           <SnippetForm onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
         ) : (
           <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold">
@@ -128,7 +135,7 @@ export function AdminSnippets() {
                 <li key={sn.id} className="rounded-xl bg-secondary p-4">
                   <div className="flex flex-wrap items-start gap-2">
                     <p className="min-w-0 flex-1 basis-40 font-semibold">{sn.title}</p>
-                    <div className="flex gap-2">
+                    <div className={isAdmin ? "flex gap-2" : "hidden"}>
                       <button type="button" onClick={() => setEditing(sn.id)} className="btn-outline flex h-11 items-center gap-2 rounded-md px-3.5 font-semibold">
                         <Pencil className="size-4" /> {t("Ändern", "Edit")}
                       </button>
@@ -158,7 +165,7 @@ export function AdminFeedback() {
   const { state } = useAuth();
   const isTeam = state.status === "in" && state.user.team;
   useEffect(() => {
-    if (isTeam) api<FeedbackData>("/api/admin/artikel-feedback").then(setData).catch((e: Error) => toast.error(e.message));
+    if (isTeam) api<FeedbackData>(`/api/admin/artikel-feedback?lang=${LANG}`).then(setData).catch((e: Error) => toast.error(e.message));
   }, [isTeam]);
 
   return (
@@ -346,20 +353,12 @@ export function AdminCategories() {
   );
 }
 
-type Role = "admin" | "agent" | "viewer";
-
 interface Member {
   email: string;
   role: Role;
   fixed: boolean;
   lastSeenAt: string | null;
 }
-
-const ROLES: { id: Role; name: () => string; can: () => string }[] = [
-  { id: "admin", name: () => t("Admin", "Admin"), can: () => t("darf alles, auch Team, Kategorien, Textbausteine und Löschen", "can do everything, including team, categories, canned replies and deleting") },
-  { id: "agent", name: () => t("Agent", "Agent"), can: () => t("beantwortet Anfragen, ändert Status und Thema", "answers requests, changes status and topic") },
-  { id: "viewer", name: () => t("Lesen", "Read only"), can: () => t("darf nur ansehen", "can only look") },
-];
 
 const roleOptions = () => ROLES.map((r) => <option key={r.id} value={r.id}>{r.name()}</option>);
 const select = "h-11 rounded-md border border-control-border bg-background px-2 text-base font-semibold";

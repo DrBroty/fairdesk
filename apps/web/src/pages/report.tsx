@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Attachments, encodeFiles } from "@/components/attachments";
 import { Shell } from "@/components/shell";
 import { api } from "@/utils/api";
+import { useMaybeUser } from "@/utils/auth";
 import { categoryLabel, useCategories } from "@/utils/categories";
 import { loadDraft, saveDraft } from "@/utils/drafts";
 import { LANG, t } from "@/utils/i18n";
@@ -61,6 +62,11 @@ export default function Report() {
     // ?thema=<id> preselects (only counts if the category exists)
     return { ...draft, subject: presetSubject || draft.subject, category: params.get("thema") ?? draft.category };
   });
+  // signed in: the address is already known (still editable)
+  const known = useMaybeUser()?.email;
+  useEffect(() => {
+    if (known) setForm((f) => (f.email ? f : { ...f, email: known }));
+  }, [known]);
   const set = (change: Partial<typeof emptyForm>) => setForm((f) => ({ ...f, ...change }));
   const chosen = categories.some((c) => c.id === form.category) ? form.category : "";
   const [website, setWebsite] = useState(""); // honeypot
@@ -75,7 +81,7 @@ export default function Report() {
     document.title = `${t("Problem melden", "Report a problem")} · Support`;
     api<{ token: string }>("/api/formular").then((r) => setToken(r.token)).catch(() => {});
   }, []);
-  useEffect(() => saveDraft(DRAFT, Object.values(form).some((v) => v.trim()) ? form : null), [form]);
+  useEffect(() => saveDraft(DRAFT, Object.entries(form).some(([k, v]) => v.trim() && !(k === "email" && v === known)) ? form : null), [form, known]);
 
   // same limits as the server (api.ts, createFromWeb)
   const missing = [

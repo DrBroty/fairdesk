@@ -7,6 +7,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The server says "not signed in" or "not allowed" although the page thought otherwise: auth.tsx checks again */
+export const SESSION_CHANGED = "support-session";
+
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
   let res: Response;
@@ -25,6 +28,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   if (!res.ok) {
     // the server sends German and (if known) English, see errors-en.ts
     const e = data as { error?: string; errorEn?: string };
+    if ((res.status === 401 && !path.startsWith("/api/auth/")) || (res.status === 403 && path.startsWith("/api/admin/"))) window.dispatchEvent(new Event(SESSION_CHANGED));
     throw new ApiError((LANG === "en" && e.errorEn) || e.error || t(`Fehler ${res.status}`, `Error ${res.status}`), res.status);
   }
   return data;

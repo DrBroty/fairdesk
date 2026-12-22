@@ -175,5 +175,66 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await button(team, "Für alle übernehmen").click();
     await team.waitForFunction(() => document.querySelector("form button[type=submit]")?.disabled);
   });
+  await step("name on the team shows in the inbox, not to the person", async () => {
+    await team.goto(`${BASE}/admin/konto`);
+    await team.getByLabel("Name im Team").fill("Alex Muster");
+    await button(team, "Speichern").click();
+    await see(team, "Gespeichert.");
+  });
+  await step("finished requests are found from any list, answer carries the new name", async () => {
+    await team.goto(`${BASE}/admin`);
+    await team.fill("input[type=search]", "Export");
+    await button(team, "In allen Anfragen suchen").click();
+    await team.getByRole("link", { name: /Export bricht ab/ }).click();
+    await team.getByRole("heading", { level: 1, name: /Export bricht ab/ }).filter({ visible: true }).waitFor();
+    await team.fill("#reply", "Noch ein Hinweis.");
+    await button(team, "Senden", true).click();
+    await see(team, "Alex Muster");
+  });
+  const id = team.url().split("/").pop();
+  await step("link from the answer mail opens on the device of the person", async () => {
+    await user.goto(`${BASE}/anfragen/${id}`);
+    await user.waitForURL("**/anfrage#*");
+    await see(user, "Noch ein Hinweis.");
+    assert.equal(await user.getByText("Alex Muster").count(), 0);
+  });
+  await step("offline for a moment: the conversation stays", async () => {
+    const page = await user.context().newPage();
+    await page.clock.install();
+    await page.goto(user.url());
+    await see(page, "Noch ein Hinweis.");
+    await page.context().setOffline(true);
+    const failed = page.waitForEvent("requestfailed");
+    await page.clock.runFor(31_000);
+    await failed;
+    await see(page, "Noch ein Hinweis.");
+    await page.waitForSelector("#reply");
+    await page.context().setOffline(false);
+    await page.close();
+  });
+  await step("elsewhere it asks to sign in and then goes on to the right request", async () => {
+    const other = await open();
+    await other.goto(`${BASE}/anfragen/${id}`);
+    await see(other, /Kurz anmelden/);
+    await other.goto(`${BASE}/admin/${id}`);
+    await other.getByRole("link", { name: "Anmelden" }).click();
+    await button(other, "Team: mit Notfall-Schlüssel anmelden").click();
+    await other.fill("#key", KEY);
+    await button(other, "Anmelden", true).click();
+    await other.waitForURL(`**/admin/${id}`);
+    // signed in elsewhere: the requests saved on this device stay visible
+    await other.evaluate((l) => localStorage.setItem("support-anfragen", l), await user.evaluate(() => localStorage.getItem("support-anfragen")));
+    await other.goto(`${BASE}/anfragen`);
+    await see(other, "Export bricht ab");
+    // signed out on another device: the inbox says so instead of failing over and over
+    await team.goto(`${BASE}/admin/konto`);
+    await button(team, "Alle anderen Geräte abmelden").click();
+    await see(team, "Du bist nur auf diesem Gerät angemeldet.");
+    await other.goto(`${BASE}/konto`);
+    await see(other, "Nicht angemeldet");
+    await button(other, "Auf diesem Gerät vergessen").click();
+    await button(other, "Vergessen", true).click();
+    await see(other, "Dieses Gerät hat die Anfragen vergessen.");
+  });
   await browser.close();
 })();

@@ -83,13 +83,14 @@ async function seed(browser) {
       await shot("/anfragen", "anfragen");
       await shot(`/anfrage#${made[0].access}`, "anfrage");
       await shot("/artikel/erste-schritte", "artikel");
+      await shot("/konto", "konto");
       await shot("/anmelden", "login");
       await shot("/gibt-es-nicht", "404", { full: false });
       await login(ctx);
       await shot("/admin", "postfach", { full: false });
       await shot(`/admin/${made[0].id}`, "ticket", { full: false });
       await shot(`/admin/${made[0].id}`, "ticket-nutzersicht", { full: false, before: async () => { await page.getByRole("button", { name: EN ? "Their view" : "Nutzer-Sicht" }).click(); } });
-      for (const p of ["bausteine", "kategorien", "sla", "team", "aussehen", "artikel"]) await shot(`/admin/${p}`, `team-${p}`);
+      for (const p of ["bausteine", "kategorien", "sla", "team", "aussehen", "artikel", "konto"]) await shot(`/admin/${p}`, `team-${p}`);
       await ctx.close();
     }
   };

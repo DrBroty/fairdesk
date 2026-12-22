@@ -1,4 +1,4 @@
-import { Activity, Inbox, LifeBuoy, LogOut, MessageSquarePlus } from "lucide-react";
+import { Activity, Inbox, LifeBuoy, MessageSquarePlus, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -37,7 +37,6 @@ const navLink = ({ isActive }: { isActive: boolean }) =>
 export function Header() {
   const { state } = useAuth();
   const config = useConfig();
-  const signOut = useSignOut();
   const user = state.status === "in" ? state.user : null;
   return (
     <header className="wco-header sticky top-0 z-20 bg-background pt-[env(safe-area-inset-top)]">
@@ -57,11 +56,12 @@ export function Header() {
           </Link>
         )}
         {user ? (
-          <button type="button" onClick={() => void signOut()} title={user.email} aria-label={t("Abmelden", "Sign out")} className={cn("btn-outline mr-1 size-11 shrink-0 place-items-center rounded-md", user.team ? "hidden sm:grid" : "grid")}>
-            <LogOut className="size-4.5" />
-          </button>
+          // phones: in the bar at the bottom
+          <Link to="/konto" title={user.email} className="btn-outline mr-1 hidden h-11 shrink-0 items-center gap-2 rounded-md px-3 font-semibold md:flex">
+            <UserRound className="size-4.5" /> {t("Konto", "Account")}
+          </Link>
         ) : (
-          <NavLink to="/anmelden" className={(a) => cn(navLink(a), "hidden sm:block")}>{t("Anmelden", "Sign in")}</NavLink>
+          <NavLink to="/anmelden" className={(a) => cn(navLink(a), "hidden md:block")}>{t("Anmelden", "Sign in")}</NavLink>
         )}
         <Link to="/melden" className="btn-tactile btn-action flex h-11 shrink-0 items-center gap-2 rounded-md px-4 font-bold">
           <MessageSquarePlus className="size-4.5" />
@@ -73,14 +73,16 @@ export function Header() {
   );
 }
 
-/** Phones: the two places people need at any time, always within reach of the thumb */
+/** Phones: the places people need at any time, always within reach of the thumb */
 function MobileNav() {
+  const { state } = useAuth();
   const item = ({ isActive }: { isActive: boolean }) =>
     cn("flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[13px] font-semibold", isActive ? "bg-user text-user-foreground" : "text-muted-foreground");
   return (
     <nav className="sticky bottom-0 z-20 flex gap-1 border-t border-border bg-background px-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
       <NavLink to="/" end className={item}><LifeBuoy className="size-5" /> {t("Hilfe", "Help")}</NavLink>
-      <NavLink to="/anfragen" className={item}><Inbox className="size-5" /> {t("Meine Anfragen", "My requests")}</NavLink>
+      <NavLink to="/anfragen" className={item}><Inbox className="size-5" /> {t("Anfragen", "Requests")}</NavLink>
+      <NavLink to={state.status === "in" ? "/konto" : "/anmelden"} className={item}><UserRound className="size-5" /> {state.status === "in" ? t("Konto", "Account") : t("Anmelden", "Sign in")}</NavLink>
     </nav>
   );
 }
@@ -100,7 +102,7 @@ export function Footer() {
         {config?.imprintUrl && <a href={config.imprintUrl} className={link}>{t("Impressum", "Imprint")}</a>}
         {config?.privacyUrl && <a href={config.privacyUrl} className={link}>{t("Datenschutz", "Privacy")}</a>}
         {config?.sourceUrl && <a href={config.sourceUrl} target="_blank" rel="noopener noreferrer" className={link}>{t("Quellcode", "Source code")}</a>}
-        {state.status !== "in" && <Link to="/anmelden" className={link}>{t("Anmelden", "Sign in")}</Link>}
+        <Link to="/konto" className={link}>{t("Konto", "Account")}</Link>
         <button type="button" onClick={() => setLang(LANG === "de" ? "en" : "de")} className={link}>
           {LANG === "de" ? "English" : "Deutsch"}
         </button>
