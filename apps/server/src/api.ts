@@ -1,5 +1,5 @@
 import { getArticle, isLang, listArticles, searchArticles, type Lang } from "./articles";
-import { COOKIE, createSession, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, signInEmail, withRole, type User } from "./auth";
+import { COOKIE, createSession, deleteOtherSessions, deleteSession, getUser, readCookie, redeemAdminKey, redeemLoginLink, requestLoginLink, sameOrigin, sessionCookie, sessionCount, setDisplayName, signInEmail, withRole, type User } from "./auth";
 import { config } from "./config";
 import { safeEqual } from "./crypto";
 import { sql } from "./db";
@@ -13,6 +13,7 @@ import { deleteSnippet, listSnippets, saveSnippet } from "./snippets";
 import { allCategories, isKnownCategory, orderCategories, pickCategory, saveCategory, setCategoryActive } from "./categories";
 import { isPriority, saveSla, setPriority, slaOf, slaSettings } from "./sla";
 import { statusInfo } from "./status";
+import { isTheme, saveTheme } from "./themes";
 import { allowed, isRole, listTeam, removeMember, saveMember } from "./team";
 import { checkFormToken, clientIp, countLinks, Limiter, MAX_LINKS, newFormToken } from "./spam";
 import {
@@ -29,10 +30,14 @@ const loginPerIp = new Limiter(10, 60 * 60 * 1000);
 // Redeeming a link or key: guessing is pointless (keys are 256 bit), the limit only slows down hammering
 const redeemPerIp = new Limiter(60, 60 * 60 * 1000);
 const loginPerMail = new Limiter(5, 60 * 60 * 1000);
+// Status of the requests on this device (start page, "My requests"): cheap, only stops floods
+const statePerIp = new Limiter(600, 60 * 60 * 1000);
 // "Did this help?": per connection
 const feedbackPerIp = new Limiter(30, 60 * 60 * 1000);
 const MAX_WEB_TICKETS_PER_EMAIL = 3;
 const MAX_REPLIES_PER_DAY = 30;
+/** attachments per request, all replies together */
+const MAX_FILES_PER_TICKET = 15;
 
 const langOf = (url: URL): Lang => {
   const l = url.searchParams.get("lang");
@@ -131,7 +136,8 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return new Response(null, {
       status: 302,
       headers: [
-        ["location", user.role ? "/admin" : "/anfragen"],
+        // the web app goes on to the inbox or the own requests, or back to the page that asked for the sign-in
+        ["location", "/anmelden#angemeldet"],
         ["set-cookie", sessionCookie(token, config.sessionMs)],
         ["set-cookie", clearStateCookie()],
         ["cache-control", "no-store"],
@@ -146,11 +152,11 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
 
   // Sign-in link by mail. Always the same answer, whether or not the address is on the team.
   if (path === "/api/auth/link" && method === "POST") {
-    const data = await body<{ email?: unknown }>(req, 2_000);
+    const data = await body<{ email?: unknown; lang?: unknown }>(req, 2_000);
     const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
     if (!looksLikeEmail(email)) return err("Bitte eine gültige Mail-Adresse eingeben.", 400);
     if (!loginPerIp.take(clientIp(req, directIp)) || !loginPerMail.take(email)) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
-    await requestLoginLink(email);
+    await requestLoginLink(email, data?.lang === "en");
     return json({ ok: true });
   }
 
@@ -238,24 +244,57 @@ export async function handleApi(req: Request, url: URL, directIp: string | null)
     return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
   }
   if (path === "/api/anfrage/antworten" && method === "POST") {
-    const data = await body<{ token?: unknown; body?: unknown }>(req, 100_000);
+    const data = await body<{ token?: unknown; body?: unknown; files?: unknown }>(req, 15_000_000);
+    if (!data) return err("Nachricht oder Anhänge sind zu groß.", 413);
+    const t = typeof data.token === "string" ? await ticketByAccess(data.token) : null;
+    if (!t) return err("Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.", 404);
+    return customerReply(t, t.name || t.email, data.body, data.files);
+  }
+  // The person marks their own request as solved
+  if (path === "/api/anfrage/erledigt" && method === "POST") {
+    const data = await body<{ token?: unknown }>(req, 1_000);
     const t = typeof data?.token === "string" ? await ticketByAccess(data.token) : null;
     if (!t) return err("Dieser Link gilt nicht. Bitte prüfe, ob er vollständig ist.", 404);
-    return customerReply(t, t.name || t.email, data?.body);
+    return customerDone(t);
+  }
+  // Current status for the personal links saved on this device. Unknown links come back as null.
+  if (path === "/api/anfrage/stand" && method === "POST") {
+    if (!statePerIp.take(clientIp(req, directIp))) return err("Zu viele Versuche. Bitte in einer Stunde noch einmal.", 429);
+    const data = await body<{ tokens?: unknown }>(req, 10_000);
+    const tokens = Array.isArray(data?.tokens) ? data.tokens.slice(0, 50) : [];
+    const list = await Promise.all(tokens.map((x) => (typeof x === "string" ? ticketByAccess(x) : null)));
+    return json({ tickets: list.map((t) => (t ? { id: t.id, number: t.number, subject: t.subject, status: t.status, updatedAt: t.updated_at } : null)) });
   }
 
   // ---------- signed in ----------
   if (!user) return err("Nicht angemeldet.", 401);
 
+  // Account: who am I, where am I signed in. The team can choose a name (customers never see it).
+  if (path === "/api/konto" && method === "GET") {
+    return json({ email: user.email, name: user.username, role: user.role, devices: await sessionCount(user.id) });
+  }
+  if (path === "/api/konto" && method === "PATCH") {
+    if (!user.role) return err("Nur für den Support.", 403);
+    const data = await body<{ name?: unknown }>(req, 2_000);
+    if (typeof data?.name !== "string") return err("Bitte einen Namen eingeben.", 400);
+    await setDisplayName(user.id, oneLine(data.name, MAX_NAME));
+    return json({ ok: true });
+  }
+  if (path === "/api/konto/andere-abmelden" && method === "POST") {
+    await deleteOtherSessions(user.id, req);
+    return json({ ok: true });
+  }
+
   // Customers (and the team) only see requests with their own mail address here
   if (path === "/api/meine/anfragen" && method === "GET") {
     return json({ tickets: (await ticketsOfEmail(user.email)).map(publicTicket) });
   }
-  if ((path === "/api/meine/lesen" || path === "/api/meine/antworten") && method === "POST") {
-    const data = await body<{ id?: unknown; body?: unknown }>(req, 100_000);
+  if ((path === "/api/meine/lesen" || path === "/api/meine/antworten" || path === "/api/meine/erledigt") && method === "POST") {
+    const data = await body<{ id?: unknown; body?: unknown; files?: unknown }>(req, 15_000_000);
     const t = isUuid(data?.id) ? await getTicket(data.id) : null;
     if (!t || t.email.toLowerCase() !== user.email.toLowerCase()) return err("Anfrage gibt es nicht.", 404);
-    if (path === "/api/meine/antworten") return customerReply(t, t.name || t.email, data?.body);
+    if (path === "/api/meine/antworten") return customerReply(t, t.name || t.email, data?.body, data?.files);
+    if (path === "/api/meine/erledigt") return customerDone(t);
     return json({ ticket: publicTicket(t), messages: await publicMessages(t) });
   }
 
@@ -311,14 +350,30 @@ async function createFromWeb(req: Request, directIp: string | null): Promise<Res
   return json({ id: ticket.id, number: ticket.number, access: accessToken, mailed });
 }
 
-async function customerReply(t: Ticket, name: string, raw: unknown): Promise<Response> {
+async function customerReply(t: Ticket, name: string, raw: unknown, rawFiles?: unknown): Promise<Response> {
   const text = typeof raw === "string" ? cleanBody(raw) : "";
   if (!text) return err("Bitte etwas schreiben.", 400);
   if ((await recentMessages(t.id)) >= MAX_REPLIES_PER_DAY) return err("Heute schon sehr viele Nachrichten. Bitte morgen wieder.", 429);
   if (countLinks(text) > MAX_LINKS) return err(`Bitte höchstens ${MAX_LINKS} Links.`, 400);
-  const { status } = await addMessage(t, { author: "customer", userId: null, authorName: name, body: text, via: "web" });
-  void notifyAdmins(t, text, false);
+  const parsed = parseFiles(rawFiles);
+  if ("error" in parsed) return err(parsed.error, 400);
+  if (parsed.files.length) {
+    const have = [...(await filesOf(t.id)).values()].reduce((n, l) => n + l.length, 0);
+    if (have + parsed.files.length > MAX_FILES_PER_TICKET) return err("Diese Anfrage hat schon sehr viele Anhänge. Bitte ohne Anhang senden.", 400);
+  }
+  const { id, status } = await addMessage(t, { author: "customer", userId: null, authorName: name, body: text, via: "web" });
+  await saveFiles(t.id, id, parsed.files);
+  void notifyAdmins(t, text, false, parsed.files.length);
   return json({ ok: true, status, messages: await publicMessages((await getTicket(t.id))!) });
+}
+
+/** The person says "solved": a line in the history, status closed (stops the SLA clock). Writing again reopens it. */
+async function customerDone(t: Ticket): Promise<Response> {
+  if (t.status !== "closed") {
+    await addMessage(t, { author: "system", userId: null, authorName: "", body: "Vom Nutzer als erledigt markiert.", via: "web", status: "closed" });
+    if (t.source === "discord") void toDiscord(t, { close: true });
+  }
+  return json({ ok: true, status: "closed" satisfies Status, messages: await publicMessages(t) });
 }
 
 async function handleAdmin(req: Request, url: URL, user: User): Promise<Response> {
@@ -345,6 +400,14 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
   if (path === "/api/admin/sla" && method === "POST") {
     const r = await saveSla(await body(req, 5_000));
     return "error" in r ? err(r.error, 400) : json(r.settings);
+  }
+
+  // Look: color theme for everyone
+  if (path === "/api/admin/aussehen" && method === "POST") {
+    const data = await body<{ theme?: unknown }>(req, 1_000);
+    if (!isTheme(data?.theme)) return err("Dieses Thema gibt es nicht.", 400);
+    await saveTheme(data.theme);
+    return json({ theme: data.theme });
   }
 
   // Categories ("Topic" in the form)
@@ -385,7 +448,7 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
 
   // "Did this help?": counts per article + comments
   if (path === "/api/admin/artikel-feedback" && method === "GET") {
-    const titles = new Map((await listArticles("de")).map((a) => [a.slug, a.title]));
+    const titles = new Map((await listArticles(langOf(url))).map((a) => [a.slug, a.title]));
     const stats = await feedbackStats();
     return json({
       perArticle: stats.perArticle.map((r) => ({ ...r, title: titles.get(r.slug) ?? r.slug })),
@@ -464,11 +527,14 @@ async function handleAdmin(req: Request, url: URL, user: User): Promise<Response
 
   if (!m[2] && method === "PATCH") {
     const data = await body<{ status?: unknown; category?: unknown; priority?: unknown }>(req, 1_000);
-    if (isStatus(data?.status)) {
-      await setStatus(t.id, data.status);
+    if (isStatus(data?.status) && data.status !== t.status) {
+      // finished or reopened without an answer: a line in the history, both sides see what happened
+      const line = data.status === "closed" ? "Vom Support als erledigt markiert." : t.status === "closed" ? "Vom Support wieder geöffnet." : null;
+      if (line) await addMessage(t, { author: "system", userId: user.id, authorName: "", body: line, via: "web", status: data.status });
+      else await setStatus(t.id, data.status);
       // from Discord: closing also closes the thread, reopening opens it
-      if (data.status === "closed" && t.status !== "closed") void toDiscord(t, { close: true });
-      if (data.status !== "closed" && t.status === "closed") void toDiscord(t, { reopen: true });
+      if (data.status === "closed") void toDiscord(t, { close: true });
+      if (t.status === "closed") void toDiscord(t, { reopen: true });
     }
     if (isPriority(data?.priority)) await setPriority(t.id, data.priority);
     if (await isKnownCategory(data?.category)) await sql`UPDATE support.tickets SET category = ${data!.category as string} WHERE id = ${t.id}`;

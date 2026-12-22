@@ -26,7 +26,7 @@
       "name": "@fairdesk/web",
       "version": "0.1.0",
       "dependencies": {
-        "@fontsource-variable/inter": "^5.3.2",
+        "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
         "clsx": "^2.1.1",
         "lucide-react": "^1.94.0",
         "react": "^19.3.1",
@@ -49,7 +49,7 @@
 
     "@fairdesk/web": ["@fairdesk/web@workspace:apps/web"],
 
-    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.2", "", {}, "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="],
+    "@fontsource-variable/atkinson-hyperlegible-next": ["@fontsource-variable/atkinson-hyperlegible-next@5.3.1", "", {}, "sha512-5WrRLGrLfPmNgLWayN2e5PF7VUk6UE9D1FhQ0QVWZJ4vvCyet5+4n0egqBYTtituEr6JGl/L3DUk2Rd11sl3uA=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 

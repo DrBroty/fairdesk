@@ -1,10 +1,9 @@
-/** Fairdesk-Zeichen (wie public/icon.svg): Sprechblase mit Häkchen */
-export function SupportLogo({ className }: { className?: string }) {
+/** Fairdesk mark (same as public/themes/<id>/icon.svg): two halves of one bubble, the person asking and support */
+export function SupportLogo({ className, tile }: { className?: string; /** on a white tile: same colors in dark mode too */ tile?: boolean }) {
   return (
-    <svg viewBox="0 0 512 512" fill="none" className={className} aria-hidden="true">
-      <rect x="5" y="5" width="502" height="502" rx="115" fill="#fff" stroke="#d9dee6" strokeWidth="10" />
-      <path d="M164 120h184a52 52 0 0 1 52 52v116a52 52 0 0 1-52 52H236l-72 58v-58a52 52 0 0 1-52-52V172a52 52 0 0 1 52-52z" fill="#0f766e" />
-      <path d="M196 232l40 40 80-86" stroke="#fff" strokeWidth="30" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 512 512" className={className} aria-hidden="true">
+      <path d="M244 96v252H128l-80 72V192a96 96 0 0 1 96-96z" fill="var(--mark-user)" />
+      <path d="M268 96v252h116l80 72V192a96 96 0 0 0-96-96z" fill={tile ? "var(--mark-support)" : "var(--support)"} />
     </svg>
   );
 }

@@ -47,7 +47,7 @@ function Toc({ toc, onPick }: { toc: TocEntry[]; onPick?: () => void }) {
 
 const VOTE_KEY = "support-feedback";
 
-/** Schon abgestimmt? (pro Gerät, damit niemand zweimal gefragt wird) */
+/** Already voted? (per device, so nobody is asked twice) */
 function votedFor(slug: string) {
   try {
     return (JSON.parse(localStorage.getItem(VOTE_KEY) ?? "[]") as string[]).includes(slug);
@@ -60,11 +60,11 @@ function rememberVote(slug: string) {
     const list = (JSON.parse(localStorage.getItem(VOTE_KEY) ?? "[]") as string[]).filter((s) => s !== slug);
     localStorage.setItem(VOTE_KEY, JSON.stringify([...list, slug].slice(-200)));
   } catch {
-    /* privates Fenster: dann eben nicht merken */
+    /* private window: then it is not remembered */
   }
 }
 
-/** „Hat das geholfen?“ unter dem Artikel. Bei Nein: kurz fragen, was gefehlt hat. */
+/** "Did this help?" below the article. On no: briefly ask what was missing. */
 function Helpful({ slug }: { slug: string }) {
   const [step, setStep] = useState<"ask" | "no" | "done">(() => (votedFor(slug) ? "done" : "ask"));
   const [comment, setComment] = useState("");
@@ -75,11 +75,11 @@ function Helpful({ slug }: { slug: string }) {
   }, [slug]);
 
   async function send(helpful: boolean) {
-    // optimistisch: „Danke“ sofort, die Stimme geht im Hintergrund raus
+    // optimistic: "Thanks" at once, the vote is sent in the background
     rememberVote(slug);
     setStep("done");
     await api(`/api/artikel/${encodeURIComponent(slug)}/feedback`, { json: { helpful, comment: helpful ? "" : comment, lang: LANG } }).catch(() => {
-      /* Feedback ist freiwillig: Fehler nicht groß melden */
+      /* feedback is voluntary: do not make a fuss about errors */
     });
   }
 
@@ -91,14 +91,14 @@ function Helpful({ slug }: { slug: string }) {
     );
   }
   return (
-    <div className="mt-12 rounded-xl border border-border p-5">
-      <p className="font-semibold">{t("Hat das geholfen?", "Was this helpful?")}</p>
+    <div className="mt-14 border-t border-border pt-8">
+      <p className="text-2xl font-extrabold tracking-tight">{t("Hat das geholfen?", "Was this helpful?")}</p>
       {step === "ask" ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => void send(true)} className="btn-secondary flex items-center gap-1.5 rounded-md px-4 py-2 font-semibold">
+          <button type="button" onClick={() => void send(true)} className="btn-outline flex h-11 items-center gap-2 rounded-md px-5 font-semibold">
             <ThumbsUp className="size-4" /> {t("Ja", "Yes")}
           </button>
-          <button type="button" onClick={() => setStep("no")} className="btn-secondary flex items-center gap-1.5 rounded-md px-4 py-2 font-semibold">
+          <button type="button" onClick={() => setStep("no")} className="btn-outline flex h-11 items-center gap-2 rounded-md px-5 font-semibold">
             <ThumbsDown className="size-4" /> {t("Nein", "No")}
           </button>
         </div>
@@ -113,10 +113,10 @@ function Helpful({ slug }: { slug: string }) {
             onChange={(e) => setComment(e.target.value)}
             rows={3}
             maxLength={500}
-            className="w-full resize-y rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-[16px] leading-relaxed outline-none focus:border-blue focus:bg-background"
+            className="field resize-y leading-relaxed"
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void send(false)} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">
+            <button type="button" onClick={() => void send(false)} className="flex items-center gap-1.5 btn-tactile btn-action rounded-md px-4 py-2 font-semibold">
               {t("Absenden", "Send")}
             </button>
             <Link to="/melden" className="btn-outline flex items-center gap-1.5 rounded-md px-4 py-2 font-medium">
@@ -150,7 +150,7 @@ export default function ArticlePage() {
       .catch((e: ApiError) => setError(e.status === 404 ? t("Diesen Artikel gibt es nicht.", "This article doesn't exist.") : e.message));
   }, [slug]);
 
-  // zum Abschnitt springen (aus der Suche oder dem Inhaltsverzeichnis), kurz aufleuchten lassen
+  // jump to the section (from search or the table of contents) and highlight it briefly
   useEffect(() => {
     if (!article) return;
     if (!hash) {
@@ -165,7 +165,7 @@ export default function ArticlePage() {
     el.classList.add("jump-hit");
   }, [article, hash]);
 
-  // Links im Artikel auf andere Artikel: in der App bleiben (kein Neuladen)
+  // links in the article to other articles: stay in the app (no reload)
   function onClick(e: React.MouseEvent) {
     const a = (e.target as HTMLElement).closest("a");
     const href = a?.getAttribute("href");
@@ -181,63 +181,74 @@ export default function ArticlePage() {
   const next = list && i >= 0 ? list[i + 1] : undefined;
 
   return (
-    <Shell wide>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-10">
-        <article className="min-w-0">
-          <Link to="/" className="-ml-1 inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[15px] font-medium text-blue hover:bg-secondary">
-            <ChevronLeft className="size-4" /> {t("Hilfe", "Help")}
+    <Shell className="max-w-[78rem]">
+      <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-16">
+        <aside className="hidden lg:block">
+          {article && article.toc.length > 1 && (
+            <nav className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pt-16" aria-label={t("Auf dieser Seite", "On this page")}>
+              <p className="mb-2 px-2 font-bold">{t("Auf dieser Seite", "On this page")}</p>
+              <Toc toc={article.toc} />
+            </nav>
+          )}
+        </aside>
+        <article className="min-w-0 max-w-[44rem]">
+          <Link to="/" className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 font-semibold text-support underline-offset-4 hover:underline">
+            <ChevronLeft className="size-5" /> {t("Alle Hilfe-Artikel", "All help articles")}
           </Link>
           {error ? (
-            <div className="py-16 text-center">
-              <p className="text-lg font-semibold">{error}</p>
-              <Link to="/" className="mt-4 inline-block btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">{t("Zur Übersicht", "To the overview")}</Link>
+            <div className="py-10">
+              <p className="text-2xl font-bold">{error}</p>
+              <p className="mt-2 text-muted-foreground">{t("Vielleicht heißt er jetzt anders. Die Suche findet ihn.", "It may have a new name. Search will find it.")}</p>
+              <Link to="/" className="btn-tactile btn-action mt-6 inline-flex h-12 items-center rounded-md px-5 font-bold">{t("Hilfe durchsuchen", "Search help")}</Link>
             </div>
           ) : !article ? (
             <Spinner />
           ) : (
             <>
-              <h1 className="mt-2 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{article.title}</h1>
-              {article.description && <p className="mt-2 text-lg text-muted-foreground">{article.description}</p>}
+              <h1 className="mt-3 text-5xl font-extrabold leading-[0.98] tracking-[-0.035em] sm:text-6xl">{article.title}</h1>
+              {article.description && <p className="mt-5 text-xl leading-snug text-muted-foreground">{article.description}</p>}
 
               {article.toc.length > 1 && (
-                <div className="mt-5 rounded-xl border border-border lg:hidden">
-                  <button type="button" onClick={() => setTocOpen((o) => !o)} aria-expanded={tocOpen} className="flex w-full items-center justify-between px-4 py-3 font-semibold">
+                <div className="mt-7 rounded-xl border border-control-border lg:hidden">
+                  <button type="button" onClick={() => setTocOpen((o) => !o)} aria-expanded={tocOpen} className="flex min-h-12 w-full items-center justify-between px-4 font-bold">
                     {t("Auf dieser Seite", "On this page")}
-                    <ChevronDown className={`size-4 transition ${tocOpen ? "rotate-180" : ""}`} />
+                    <ChevronDown className={`size-5 transition ${tocOpen ? "rotate-180" : ""}`} />
                   </button>
                   {tocOpen && (
-                    <div className="border-t border-border px-2 py-2">
+                    <div className="border-t border-border p-2">
                       <Toc toc={article.toc} onPick={() => setTocOpen(false)} />
                     </div>
                   )}
                 </div>
               )}
 
-              {/* HTML vom eigenen Server (articles.ts): ohne rohes HTML aus dem Markdown, Links geprüft */}
-              <div ref={body} onClick={onClick} className="article mt-7" dangerouslySetInnerHTML={{ __html: article.html }} />
+              {/* HTML from our own server (articles.ts): no raw HTML from the Markdown, links checked */}
+              <div ref={body} onClick={onClick} className="article mt-10" dangerouslySetInnerHTML={{ __html: article.html }} />
 
               <Helpful slug={article.slug} />
 
-              <div className="mt-6 rounded-xl bg-secondary p-5">
-                <p className="font-semibold">{t("Nicht gefunden, was du suchst?", "Didn't find what you were looking for?")}</p>
-                <p className="mt-1 text-muted-foreground">{t("Schreib uns. Die Antwort kommt per Mail.", "Write to us. The answer comes by email.")}</p>
-                <Link to="/melden" className="mt-3 inline-flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">
-                  <MessageSquarePlus className="size-4" /> {t("Problem melden", "Report a problem")}
+              <div className="side-support mt-10 flex flex-wrap items-center gap-x-6 gap-y-4 p-6 sm:p-8">
+                <div className="min-w-0 flex-1 basis-60">
+                  <p className="text-2xl font-extrabold tracking-tight">{t("Noch eine Frage offen?", "Still have a question?")}</p>
+                  <p className="mt-1 text-desk-muted">{t("Schreib uns, die Antwort kommt per Mail.", "Write to us, the answer comes by email.")}</p>
+                </div>
+                <Link to="/melden" className="btn-tactile btn-action inline-flex h-12 items-center gap-2 rounded-md px-5 font-bold">
+                  <MessageSquarePlus className="size-5" /> {t("Problem melden", "Report a problem")}
                 </Link>
               </div>
 
               {(prev || next) && (
-                <nav className="mt-8 grid gap-3 sm:grid-cols-2">
-                  {prev ? (
-                    <Link to={`/artikel/${prev.slug}`} className="rounded-xl border border-border p-4 hover:bg-secondary">
-                      <span className="flex items-center gap-1 text-sm text-muted-foreground"><ChevronLeft className="size-4" /> {t("Zurück", "Previous")}</span>
-                      <span className="mt-0.5 block font-semibold">{prev.title}</span>
+                <nav className="mt-10 flex flex-wrap justify-between gap-6" aria-label={t("Weitere Artikel", "More articles")}>
+                  {prev && (
+                    <Link to={`/artikel/${prev.slug}`} className="group">
+                      <span className="flex items-center gap-1 text-[15px] text-muted-foreground"><ChevronLeft className="size-4" /> {t("Davor", "Before")}</span>
+                      <span className="text-lg font-bold underline-offset-4 group-hover:underline">{prev.title}</span>
                     </Link>
-                  ) : <span />}
+                  )}
                   {next && (
-                    <Link to={`/artikel/${next.slug}`} className="rounded-xl border border-border p-4 text-right hover:bg-secondary">
-                      <span className="flex items-center justify-end gap-1 text-sm text-muted-foreground">{t("Weiter", "Next")} <ChevronRight className="size-4" /></span>
-                      <span className="mt-0.5 block font-semibold">{next.title}</span>
+                    <Link to={`/artikel/${next.slug}`} className="group ml-auto text-right">
+                      <span className="flex items-center justify-end gap-1 text-[15px] text-muted-foreground">{t("Danach", "Next")} <ChevronRight className="size-4" /></span>
+                      <span className="text-lg font-bold underline-offset-4 group-hover:underline">{next.title}</span>
                     </Link>
                   )}
                 </nav>
@@ -245,14 +256,6 @@ export default function ArticlePage() {
             </>
           )}
         </article>
-        {article && article.toc.length > 1 && (
-          <aside className="hidden lg:block">
-            <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pt-8">
-              <p className="mb-2 px-2 text-sm font-semibold">{t("Auf dieser Seite", "On this page")}</p>
-              <Toc toc={article.toc} />
-            </div>
-          </aside>
-        )}
       </div>
     </Shell>
   );

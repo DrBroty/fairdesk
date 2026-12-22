@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/web/public/icon.svg" alt="Fairdesk-Logo" width="96" height="96">
+<img src="apps/web/public/themes/apricot/icon.svg" alt="Fairdesk-Logo" width="96" height="96">
 
 # Fairdesk
 
@@ -14,7 +14,7 @@ Hilfe-Artikel · „Problem melden“ · Team-Postfach · verschlüsselt gespeic
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img src="docs/screenshot-light.png" alt="Fairdesk-Startseite mit Suche, Problem melden und Hilfe-Artikeln" width="900">
+  <img src="docs/screenshot-light.png" alt="Fairdesk-Startseite: links die Suche, rechts die eigenen Anfragen" width="900">
 </picture>
 
 </div>
@@ -41,14 +41,16 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 - 📚 **Hilfe-Seite** mit Markdown-Artikeln auf Deutsch und Englisch, Inhaltsverzeichnis und Sprungmarken
 - 🔍 **Suche**, die direkt zum passenden Abschnitt springt
 - 📝 **Problem melden** ohne Konto, mit Anhängen (Bilder, PDF)
-- 🔗 **Persönlicher Link** zur Anfrage: Antworten lesen und weiterschreiben, oder einfach per Mail antworten
+- 🔗 **Persönlicher Link** zur Anfrage: Antworten lesen, mit Anhang antworten, als erledigt markieren, oder einfach per Mail antworten
+- 🔁 **Wer ist dran?** Steht an jeder Anfrage, für Kunden und Team mit denselben Worten
 - 👍 **„Hat das geholfen?“** unter jedem Artikel, ohne IP und Cookie gespeichert
 - 📱 **Installierbare Web-App (PWA)** vom 320-px-Handy bis zum PC, hell und dunkel
+- 🎨 **Vier Farb-Themen**, hell und dunkel, mit einem Klick im Postfach
 - 🌍 **Deutsch und Englisch** überall, auch im Team-Postfach
 
 **Für dein Team**
 
-- 📥 **Postfach** mit Status (offen, beantwortet, geschlossen), Suche und internen Notizen
+- 📥 **Postfach** sortiert danach, wer dran ist, mit Suche, internen Notizen, Tastenkürzeln und Umschalter auf die Sicht der Kunden
 - 👥 **Rollen im Team:** Admin, Agent, Lesen, einstellbar im Postfach
 - 💬 **Textbausteine** mit Platzhalter `{name}`
 - 🏷 **Anfrage-Kategorien** selbst einstellen im Postfach (Namen Deutsch + Englisch, Reihenfolge, ausblenden)
@@ -69,16 +71,25 @@ Fairdesk ist das Gegenteil: **eine kleine App auf deinem eigenen Server**, die D
 - Strenge **Content Security Policy**, nur Startseite und Artikel sind für Suchmaschinen sichtbar
 
 <div align="center">
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/inbox-dark.png">
+  <img src="docs/inbox-light.png" alt="Team-Postfach von Fairdesk: Liste, Gespräch und Angaben" width="900">
+</picture>
+
+<br>
+
 <table>
   <tr>
     <td><img src="docs/mobile-start.png" alt="Startseite auf dem Handy" width="240"></td>
     <td><img src="docs/mobile-report.png" alt="Problem melden auf dem Handy" width="240"></td>
-    <td><img src="docs/mobile-article.png" alt="Hilfe-Artikel auf dem Handy" width="240"></td>
+    <td><img src="docs/mobile-request.png" alt="Eine Anfrage auf dem Handy" width="240"></td>
   </tr>
   <tr>
     <td align="center"><sub>Startseite</sub></td>
     <td align="center"><sub>Problem melden</sub></td>
-    <td align="center"><sub>Hilfe-Artikel</sub></td>
+    <td align="center"><sub>Deine Anfrage</sub></td>
   </tr>
 </table>
 </div>
@@ -129,7 +140,11 @@ Alles steht in der `.env`. Die wichtigsten:
 
 Alle Einstellungen mit Erklärung: [`.env.example`](.env.example).
 
-**Eigener Look:** Anfrage-Kategorien im Postfach unter *Kategorien*, Artikel in `content/de` und `content/en`, Logo in `apps/web/public/`, Farben in `apps/web/src/colors.css`.
+**Eigener Look:** Wähle im Postfach unter *Aussehen* eins von vier Farb-Themen. Mails, Discord und das App-Icon ändern sich mit.
+
+<img src="docs/themes.png" alt="Die vier Farb-Themen: Aprikose, Beere, Butter, Flieder" width="900">
+
+Anfrage-Kategorien stehen im Postfach unter *Kategorien*, Artikel in `content/de` und `content/en`. Eigenes App-Icon: `icon.svg`, `icon.png`, `logo-192.png`, `apple-touch-icon.png`, `maskable-192.png` und `maskable-512.png` nach `apps/web/public/` legen, sie gehen vor. Eigene Farben: `apps/web/src/themes.css`.
 
 ## 🛠 Entwicklung
 

@@ -15,6 +15,12 @@ Unsere Antworten kommen per Mail. Du kannst einfach auf die Mail antworten oder 
 
 ## Auf diesem Gerät {#geraet}
 
-Dieses Gerät merkt sich deine Anfragen. Du findest sie auf der [Startseite](/) unter **Meine Anfragen**. Auf einem anderen Gerät öffnest du einfach den Link aus der Mail.
+Dieses Gerät merkt sich deine Anfragen. Du findest sie auf der [Startseite](/) unter **Meine Anfragen**. Auf einem anderen Gerät öffnest du einfach den Link aus der Mail oder meldest dich an.
 
-> 💡 Link verloren? Schreib uns über [Problem melden](/artikel/support-kontaktieren#melden) mit derselben Mail-Adresse.
+Teilst du das Gerät mit anderen? Unter [Konto](/konto) kann es deine Anfragen wieder vergessen.
+
+## Alle Anfragen auf jedem Gerät {#anmelden}
+
+[Melde dich an](/anmelden) mit der Mail-Adresse, mit der du uns geschrieben hast. Du bekommst einen Link per Mail, ein Passwort gibt es nicht. Danach siehst du alle Anfragen zu dieser Adresse.
+
+> 💡 Link verloren? [Melde dich an](/anmelden), dann sind alle Anfragen wieder da.

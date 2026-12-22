@@ -1,42 +1,52 @@
-import { FileText, Loader2, Paperclip, Send, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, Loader2, Paperclip, Send } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { Attachments, encodeFiles } from "@/components/attachments";
 import { Shell } from "@/components/shell";
-import { useCategories } from "@/utils/categories";
 import { api } from "@/utils/api";
+import { useMaybeUser } from "@/utils/auth";
+import { categoryLabel, useCategories } from "@/utils/categories";
+import { loadDraft, saveDraft } from "@/utils/drafts";
 import { LANG, t } from "@/utils/i18n";
 import { saveLocalTicket } from "@/utils/local-tickets";
 import { cn } from "@/utils/tw";
 import { HitList, useSearch } from "./home";
 
-const field = "w-full rounded-xl border border-border bg-secondary px-3.5 py-3 text-[16px] outline-none transition focus:border-blue focus:bg-background";
-const label = "mb-1.5 block font-semibold";
+const label = "mb-2 block text-lg font-bold";
+const DRAFT = "report";
 
-const MAX_FILES = 3;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
-const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,application/pdf";
-
-function sizeLabel(n: number) {
-  return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace(".", LANG === "de" ? "," : ".")} MB`;
-}
-
-/** Datei → Base64 (ohne „data:…;base64,“) */
-function toBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(new Error(t("Datei konnte nicht gelesen werden.", "Could not read the file.")));
-    r.readAsDataURL(file);
-  });
-}
-
-/** Woher jemand kommt: ?app=mail&build=abc1234 (z. B. aus „Hilfe“ in der eigenen App) */
+/** Where someone comes from: ?app=mail&build=abc1234 (e.g. from "Help" in your own app) */
 function fromParams(search: string) {
   const p = new URLSearchParams(search);
   const clean = (v: string | null, max: number) => (v ? v.replace(/[^\w.:/#?=&-]/g, "").slice(0, max) : undefined);
   return { app: clean(p.get("app"), 20), build: clean(p.get("build"), 20), page: clean(p.get("seite"), 300) };
+}
+
+const emptyForm = { category: "", subject: "", body: "", name: "", email: "" };
+
+/** The slip on the right: exactly what support gets, filled in while typing */
+function Slip({ form, topic, files }: { form: typeof emptyForm; topic: string; files: number }) {
+  const gap = (s: string) => <span className="text-muted-foreground">{s}</span>;
+  return (
+    <div className="side-support p-6 xl:p-8">
+      <h2 className="text-2xl font-extrabold tracking-tight">{t("Das kommt bei uns an", "This is what we get")}</h2>
+      <div className="mt-5 rounded-2xl rounded-bl-[0.25rem] bg-background p-5 text-foreground">
+        <p className="text-[15px]">{topic || gap(t("Thema fehlt noch", "No topic yet"))}</p>
+        <p className="mt-1 break-words text-xl font-bold leading-snug">{form.subject.trim() || gap(t("Betreff fehlt noch", "No subject yet"))}</p>
+        <p className="msg-body mt-3 line-clamp-[10] leading-relaxed">{form.body.trim() || gap(t("Beschreibung fehlt noch", "No description yet"))}</p>
+        {files > 0 && (
+          <p className="mt-3 flex items-center gap-1.5 text-[15px] font-semibold">
+            <Paperclip className="size-4" /> {files === 1 ? t("1 Anhang", "1 attachment") : t(`${files} Anhänge`, `${files} attachments`)}
+          </p>
+        )}
+        <p className="mt-4 break-all border-t border-border pt-3 text-[15px]">
+          {form.name.trim() && <strong>{form.name.trim()} </strong>}
+          {form.email.trim() || gap(t("Mail-Adresse fehlt noch", "No email address yet"))}
+        </p>
+      </div>
+      <p className="mt-4 text-[15px] text-desk-muted">{t("Wir speichern das nur, um dir zu antworten.", "We only store this to answer you.")}</p>
+    </div>
+  );
 }
 
 export default function Report() {
@@ -45,210 +55,183 @@ export default function Report() {
   const presetSubject = (location.state as { subject?: string } | null)?.subject ?? "";
   const params = new URLSearchParams(location.search);
 
-  const categories = useCategories().filter((c) => c.active);
-  // ?thema=<kennung> wählt vor (zählt nur, wenn es die Kategorie gibt)
-  const [category, setCategory] = useState<string>(() => params.get("thema") ?? "");
-  const chosen = categories.some((c) => c.id === category) ? category : "";
-  const [subject, setSubject] = useState(presetSubject);
-  const [body, setBody] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [website, setWebsite] = useState(""); // Honigtopf
-  const [form, setForm] = useState<string | null>(null);
+  const allCategories = useCategories();
+  const categories = allCategories.filter((c) => c.active);
+  const [form, setForm] = useState(() => {
+    const draft = { ...emptyForm, ...loadDraft<Partial<typeof emptyForm>>(DRAFT, {}) };
+    // ?thema=<id> preselects (only counts if the category exists)
+    return { ...draft, subject: presetSubject || draft.subject, category: params.get("thema") ?? draft.category };
+  });
+  // signed in: the address is already known (still editable)
+  const known = useMaybeUser()?.email;
+  useEffect(() => {
+    if (known) setForm((f) => (f.email ? f : { ...f, email: known }));
+  }, [known]);
+  const set = (change: Partial<typeof emptyForm>) => setForm((f) => ({ ...f, ...change }));
+  const chosen = categories.some((c) => c.id === form.category) ? form.category : "";
+  const [website, setWebsite] = useState(""); // honeypot
+  const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const hits = useSearch(subject);
+  const hits = useSearch(form.subject);
 
   useEffect(() => {
     document.title = `${t("Problem melden", "Report a problem")} · Support`;
-    api<{ token: string }>("/api/formular").then((r) => setForm(r.token)).catch(() => {});
+    api<{ token: string }>("/api/formular").then((r) => setToken(r.token)).catch(() => {});
   }, []);
+  useEffect(() => saveDraft(DRAFT, Object.entries(form).some(([k, v]) => v.trim() && !(k === "email" && v === known)) ? form : null), [form, known]);
 
-  function addFiles(list: FileList | null) {
-    if (!list) return;
-    const next = [...files];
-    for (const f of Array.from(list)) {
-      if (!ACCEPT.split(",").includes(f.type)) {
-        toast.error(t(`${f.name}: nur Bilder (PNG, JPG, WebP, GIF) und PDF.`, `${f.name}: only images (PNG, JPG, WebP, GIF) and PDF.`));
-        continue;
-      }
-      if (f.size > MAX_FILE_BYTES) {
-        toast.error(t(`${f.name} ist zu groß (höchstens 5 MB).`, `${f.name} is too large (max. 5 MB).`));
-        continue;
-      }
-      if (next.length >= MAX_FILES) {
-        toast.error(t("Höchstens 3 Anhänge.", "At most 3 attachments."));
-        break;
-      }
-      if (next.reduce((a, x) => a + x.size, 0) + f.size > MAX_TOTAL_BYTES) {
-        toast.error(t("Anhänge zusammen höchstens 10 MB.", "Attachments together max. 10 MB."));
-        break;
-      }
-      next.push(f);
-    }
-    setFiles(next);
-    if (fileInput.current) fileInput.current.value = "";
+  // same limits as the server (api.ts, createFromWeb)
+  const missing = [
+    !chosen && { id: "topic", text: t("Thema wählen", "Pick a topic") },
+    form.subject.trim().length < 3 && { id: "subject", text: t("Betreff schreiben", "Write a subject") },
+    form.body.trim().length < 10 && { id: "body", text: t("Kurz beschreiben, was passiert ist", "Briefly describe what happened") },
+    !/^\S+@\S+\.\S+$/.test(form.email.trim()) && { id: "email", text: t("Mail-Adresse eintragen", "Enter your email address") },
+  ].filter((x) => !!x);
+  const bad = (id: string) => tried && missing.some((m) => m.id === id);
+  const field = (id: string) => cn("field text-[17px]", bad(id) && "border-2 border-red");
+
+  function jump(id: string) {
+    const el = document.getElementById(id);
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     setError(null);
-    if (!chosen) return setError(t("Bitte ein Thema wählen.", "Please pick a topic."));
+    setTried(true);
+    if (missing.length) return jump(missing[0]!.id);
     setBusy(true);
     try {
-      const meta = fromParams(location.search);
-      const attached = await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) })));
       const r = await api<{ id: string | null; number: number | null; access?: string | null; mailed?: boolean }>("/api/anfragen", {
-        json: { subject, body, category: chosen, lang: LANG, meta, files: attached, name, email, website, form },
+        json: { ...form, category: chosen, lang: LANG, meta: fromParams(location.search), files: await encodeFiles(files), website, form: token },
       });
+      saveDraft(DRAFT, null);
       if (r.access && r.number) {
-        saveLocalTicket({ token: r.access, number: r.number, subject, at: new Date().toISOString() });
+        saveLocalTicket({ token: r.access, number: r.number, subject: form.subject, at: new Date().toISOString() });
         navigate(`/anfrage?neu=${r.mailed ? "1" : "0"}#${r.access}`, { replace: true });
         return;
       }
-      // Honigtopf: tut so, als ob
+      // honeypot: act as if it worked
       navigate("/", { replace: true });
     } catch (err) {
       setError((err as Error).message);
-      // Schein könnte abgelaufen sein: neuen holen
-      api<{ token: string }>("/api/formular").then((x) => setForm(x.token)).catch(() => {});
+      // the form token may have expired: get a new one
+      api<{ token: string }>("/api/formular").then((x) => setToken(x.token)).catch(() => {});
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Shell>
-      <h1 className="text-3xl font-bold tracking-tight">{t("Problem melden", "Report a problem")}</h1>
-      <p className="mt-2 text-[17px] text-muted-foreground">
-        {t("Beschreib kurz, was nicht geht. Die Antwort kommt per Mail.", "Briefly describe what's wrong. The answer comes by email.")}
-      </p>
-
-      <form onSubmit={submit} className="mt-6 space-y-6" noValidate>
-        <fieldset>
-          <legend className={label}>{t("Worum geht es?", "What is it about?")}</legend>
-          <div className="flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setCategory(c.id)}
-                aria-pressed={chosen === c.id}
-                className={cn(
-                  "rounded-md border px-3.5 py-2 text-[15px] font-medium transition",
-                  chosen === c.id ? "border-blue bg-blue text-blue-foreground" : "border-border bg-background hover:bg-secondary",
-                )}
-              >
-                {c[LANG] || c.de}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
+    <Shell className="max-w-[78rem]">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-14">
         <div>
-          <label htmlFor="subject" className={label}>{t("Betreff", "Subject")}</label>
-          <input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} required placeholder={t("z. B. Anmelde-Mail kommt nicht an", "e.g. sign-in email does not arrive")} className={field} />
-          {hits && hits.length > 0 && (
-            <div className="mt-3">
-              <p className="mb-2 text-sm font-semibold text-muted-foreground">{t("Vielleicht hilft das schon:", "Maybe this already helps:")}</p>
-              <HitList hits={hits.slice(0, 3)} />
-            </div>
-          )}
-        </div>
+          <h1 className="pt-4 text-5xl font-extrabold leading-[0.95] tracking-[-0.035em] sm:text-6xl">{t("Problem melden", "Report a problem")}</h1>
+          <p className="mt-4 text-lg text-muted-foreground">{t("Die Antwort kommt per Mail. Ein Konto brauchst du nicht.", "The answer comes by email. You don't need an account.")}</p>
 
-        <div>
-          <label htmlFor="body" className={label}>{t("Was ist passiert?", "What happened?")}</label>
-          <textarea
-            id="body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            rows={7}
-            maxLength={20000}
-            required
-            placeholder={t("Was hast du gemacht, was hast du erwartet, was kam stattdessen? Gerät und Browser helfen auch.", "What did you do, what did you expect, what happened instead? Device and browser help too.")}
-            className={cn(field, "resize-y leading-relaxed")}
-          />
-        </div>
-
-        <div>
-          <p className={label}>
-            {t("Anhänge", "Attachments")} <span className="font-normal text-muted-foreground">({t("freiwillig", "optional")})</span>
-          </p>
-          {files.length > 0 && (
-            <ul className="mb-3 space-y-2">
-              {files.map((f, i) => (
-                <li key={`${f.name}-${i}`} className="flex items-center gap-3 rounded-xl border border-border bg-background px-3 py-2">
-                  <FileText className="size-5 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
-                  <span className="shrink-0 text-sm text-muted-foreground">{sizeLabel(f.size)}</span>
+          <form onSubmit={submit} className="mt-10 space-y-9" noValidate>
+            <fieldset>
+              <legend className={label}>{t("Worum geht es?", "What is it about?")}</legend>
+              <div id="topic" tabIndex={-1} className={cn("flex flex-wrap gap-2 rounded-xl outline-none", bad("topic") && "ring-2 ring-red ring-offset-4 ring-offset-background")}>
+                {categories.map((c) => (
                   <button
+                    key={c.id}
                     type="button"
-                    onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                    aria-label={t(`${f.name} entfernen`, `Remove ${f.name}`)}
-                    className="btn-secondary grid size-8 shrink-0 place-items-center rounded-md"
+                    onClick={() => set({ category: c.id })}
+                    aria-pressed={chosen === c.id}
+                    className={cn("flex h-11 items-center gap-1.5 rounded-full border px-4 font-semibold", chosen === c.id ? "border-user-strong bg-user text-user-foreground" : "border-control-border hover:bg-secondary")}
                   >
-                    <X className="size-4" />
+                    {chosen === c.id && <Check className="size-4" strokeWidth={3} aria-hidden />}
+                    {categoryLabel(categories, c.id)}
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {files.length < MAX_FILES && (
-            <button type="button" onClick={() => fileInput.current?.click()} className="btn-outline flex items-center gap-2 rounded-md px-4 py-2 font-medium">
-              <Paperclip className="size-4" /> {t("Bildschirmfoto oder PDF anhängen", "Attach screenshot or PDF")}
-            </button>
-          )}
-          <input ref={fileInput} type="file" accept={ACCEPT} multiple hidden onChange={(e) => addFiles(e.target.files)} />
-          <p className="mt-1.5 text-sm text-muted-foreground">{t("Bis zu 3 Dateien, je höchstens 5 MB.", "Up to 3 files, max. 5 MB each.")}</p>
-        </div>
+                ))}
+              </div>
+            </fieldset>
 
-        {(
-          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="email" className={label}>{t("Deine Mail-Adresse", "Your email address")}</label>
-              <input id="email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} className={field} />
-              <p className="mt-1.5 text-sm text-muted-foreground">{t("Dorthin kommt unsere Antwort.", "Our answer goes there.")}</p>
+              <label htmlFor="subject" className={label}>{t("Betreff", "Subject")}</label>
+              <input id="subject" value={form.subject} onChange={(e) => set({ subject: e.target.value })} maxLength={150} required aria-invalid={bad("subject")} placeholder={t("Anmelde-Mail kommt nicht an", "Sign-in email does not arrive")} className={field("subject")} />
+              {hits && hits.length > 0 && (
+                <div className="mt-3 rounded-2xl rounded-bl-[0.25rem] bg-user-soft p-3">
+                  <p className="mb-2 px-2 font-semibold">{t("Vielleicht hilft das schon:", "Maybe this already helps:")}</p>
+                  <HitList hits={hits.slice(0, 3)} />
+                </div>
+              )}
             </div>
+
             <div>
-              <label htmlFor="name" className={label}>
-                {t("Name", "Name")} <span className="font-normal text-muted-foreground">({t("freiwillig", "optional")})</span>
-              </label>
-              <input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} />
+              <label htmlFor="body" className={label}>{t("Was ist passiert?", "What happened?")}</label>
+              <textarea
+                id="body"
+                value={form.body}
+                onChange={(e) => set({ body: e.target.value })}
+                rows={7}
+                maxLength={20000}
+                required
+                aria-invalid={bad("body")}
+                aria-describedby="body-hint"
+                className={cn(field("body"), "resize-y leading-relaxed")}
+              />
+              <p id="body-hint" className="mt-2 text-[15px] text-muted-foreground">{t("Was hast du gemacht, was kam stattdessen? Gerät und Browser helfen uns auch.", "What did you do, what happened instead? Device and browser help us too.")}</p>
+              <div className="mt-4"><Attachments files={files} setFiles={setFiles} /></div>
             </div>
-            {/* Honigtopf: für Menschen unsichtbar, Bots füllen es aus */}
-            <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-              <label htmlFor="website">Website</label>
-              <input id="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div>
+                <label htmlFor="email" className={label}>{t("Deine Mail-Adresse", "Your email address")}</label>
+                <input id="email" type="email" inputMode="email" autoComplete="email" value={form.email} onChange={(e) => set({ email: e.target.value })} required maxLength={254} aria-invalid={bad("email")} className={field("email")} />
+                <p className="mt-2 text-[15px] text-muted-foreground">{t("Dorthin kommt unsere Antwort.", "Our answer goes there.")}</p>
+              </div>
+              <div>
+                <label htmlFor="name" className={label}>
+                  {t("Name", "Name")} <span className="text-base font-normal text-muted-foreground">{t("(freiwillig)", "(optional)")}</span>
+                </label>
+                <input id="name" autoComplete="name" value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} className={field("name")} />
+              </div>
+              {/* honeypot: invisible to people, bots fill it in */}
+              <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+                <label htmlFor="website">Website</label>
+                <input id="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+              </div>
             </div>
+
+            <div className="border-t border-border pt-6">
+              {missing.length > 0 ? (
+                <div className="mb-5" aria-live="polite">
+                  <p className="font-bold">{missing.length === 1 ? t("Noch 1 Sache fehlt:", "1 thing is missing:") : t(`Noch ${missing.length} Sachen fehlen:`, `${missing.length} things are missing:`)}</p>
+                  <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+                    {missing.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" onClick={() => jump(m.id)} className={cn("font-medium underline underline-offset-4", tried ? "text-red" : "text-support")}>{m.text}</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="mb-5 flex items-center gap-2 font-bold" aria-live="polite"><Check className="size-5 text-green" strokeWidth={3} /> {t("Alles da. Du kannst absenden.", "All set. You can send it.")}</p>
+              )}
+              {error && <p role="alert" className="mb-5 rounded-xl border-2 border-red px-4 py-3 font-semibold text-red">{error}</p>}
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="submit" disabled={busy || !token} className="btn-tactile btn-action flex h-13 items-center gap-2.5 rounded-md px-7 text-lg font-bold disabled:opacity-50">
+                  {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+                  {t("Absenden", "Send")}
+                </button>
+                <Link to="/" onClick={() => saveDraft(DRAFT, null)} className="btn-outline flex h-13 items-center rounded-md px-5 font-semibold">{t("Verwerfen", "Discard")}</Link>
+              </div>
+            </div>
+          </form>
+        </div>
+        <aside className="hidden lg:block">
+          <div className="sticky top-24 pt-4">
+            <Slip form={form} topic={chosen ? categoryLabel(categories, chosen) : ""} files={files.length} />
           </div>
-        )}
-
-        {error && (
-          <p role="alert" className="rounded-xl bg-red/12 px-4 py-3 font-medium text-red">
-            {error}
-          </p>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3 pb-4">
-          <button
-            type="submit"
-            disabled={busy || !form}
-            className="flex items-center gap-2 btn-tactile rounded-md bg-blue px-6 py-3 text-[17px] font-semibold text-blue-foreground disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-            {t("Absenden", "Send")}
-          </button>
-          <Link to="/" className="btn-outline rounded-md px-4 py-3 font-medium">{t("Abbrechen", "Cancel")}</Link>
-        </div>
-        {(
-          <p className="-mt-4 pb-2 text-sm text-muted-foreground">
-            {t("Wir speichern deine Nachricht und Adresse nur, um dir zu antworten.", "We only store your message and address to answer you.")}
-          </p>
-        )}
-      </form>
+        </aside>
+      </div>
     </Shell>
   );
 }

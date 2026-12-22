@@ -1,45 +1,81 @@
 # DESIGN.md – Fairdesk
 
-Verbindlich für jede Änderung an der Oberfläche (`apps/web`).
+Gilt für jede Änderung an der Oberfläche (`apps/web`). Idee: **zwei Seiten, ein Tisch.**
 
-## 1. Haltung
+## 1. Die Idee
 
-- Kein KI-Look: keine Kartenraster als Vorlage, keine unnötigen Verläufe, kein Glas, keine Deko, keine beliebigen Icons oder Animationen.
-- **Keine Pillen und keine stark gerundeten Formen.** Knöpfe `rounded-md`, Karten höchstens `rounded-xl`.
-- Jede Komponente hat einen Zweck. Zuerst Hierarchie, Schrift und Abstände, dann Farbe.
-- Bestehende Komponenten nicht umbauen, ohne sie verstanden zu haben.
-- Schrift **Inter** (lokal, kein Google Fonts), Icons **lucide**, Meldungen **sonner**. Immer hell und dunkel (`prefers-color-scheme`).
+- **Drei Farben, drei Aufgaben:** Die **Person, die fragt**, hat eine helle Farbe und steht **immer links**. Der **Support** hat eine dunkle Farbe und steht **immer rechts**. Die **dritte Farbe** zeigt den einen wichtigsten Knopf.
+- Welche Farben das sind, bestimmt das Thema (Abschnitt 3). Die Aufgaben bleiben in jedem Thema gleich: im Logo, auf der Startseite, in den Nachrichten und in „Wer ist dran?“.
+- **Bei jeder Änderung fragen:** Was muss die Person sehen? Was muss der Support sehen (Admin, Agent, Lesen)? Wer etwas nicht darf, sieht den Stand als Text und keinen gesperrten Knopf.
+- Beide Seiten sehen denselben Stand mit denselben Worten: „Du bist dran“, „Wir sind dran“, „Erledigt“. Keine anderen Status-Namen erfinden.
+- Farbe trägt Bedeutung. Die drei Farben nie als Deko und nie vertauscht.
+- **Form einer Seite:** große runde Ecken, die untere Ecke auf der eigenen Seite ist eckig, wie bei einer Sprechblase. `.side-user`, `.side-support` oder in Nachrichten `rounded-bl-[0.25rem]` / `rounded-br-[0.25rem]`.
 
-## 2. Farben
+## 2. Jede Seite hat ihr eigenes Bild
 
-Nur CSS-Variablen aus `src/colors.css`, nie feste Hex-Werte in Komponenten.
+Gemeinsam sind Farben, Schrift, Knöpfe und Felder. Der Aufbau richtet sich nach dem Zweck der Seite.
 
-| Token | Hell | Dunkel | Wofür |
+| Seite | Aufbau |
+|---|---|
+| Start | Zwei große Felder: links fragen und suchen, rechts schreiben oder eigene Anfragen |
+| Problem melden | Formular links, rechts live der Zettel, der beim Support ankommt |
+| Meine Anfragen | Zwei Spalten: Du bist dran / Wir sind dran, darunter Erledigt |
+| Anfrage | Gespräch mit „Wer ist dran?“ oben |
+| Artikel | Ruhige Lesespalte mit Inhaltsverzeichnis |
+| Konto | Ruhige Liste: links das Thema, rechts Stand und Knopf (`/konto`, Team `/admin/konto`) |
+| Postfach | Arbeitsplatz: Leiste in der Support-Farbe, Liste, Gespräch, Angaben |
+
+Neue Seite: zuerst den Zweck festlegen, dann den Aufbau. Keine Kartenraster als Vorlage, keine Verläufe, kein Glas, keine Deko.
+
+## 3. Farben und Themen
+
+Nur CSS-Variablen, keine festen Hex-Werte in Komponenten. Jede Seite muss in **allen Themen** hell und dunkel funktionieren.
+
+| Thema | Person | Support | Haupt-Knopf |
 |---|---|---|---|
-| `--background` | `#f5f7f6` | `#0f1514` | Seite |
-| `--primary` | `#10201e` | `#e8f0ee` | Text |
-| `--secondary` | `#e8eeec` | `#172120` | Flächen |
-| `--border` | `#dde5e3` | `#2a3836` | Trennlinien (nicht für Knopf-Ränder) |
-| `--control-border` | `#c3d0cd` | `#3b4c49` | Rand von Knöpfen und Feldern |
-| `--muted-foreground` | `#5a6b68` | `#9bb0ab` | Nebentext |
-| `--blue` (= Petrol) | `#0f766e` | `#2dd4bf` | Akzent, Haupt-Knopf, Links |
-| `--blue-foreground` | `#ffffff` | `#042f2e` | Schrift auf Petrol |
-| `--red` | `#c62828` | `#ff7b7b` | Löschen, Fehler |
+| `apricot` (Standard) | Aprikose | Nachtblau | Gelb |
+| `berry` | Himmelblau | Beere | Gelb |
+| `butter` | Buttergelb | Petrolblau | Koralle |
+| `lilac` | Flieder | Grün | Gelb |
 
+| Token | Wofür |
+|---|---|
+| `--user`, `--user-soft`, `--user-strong` | Person: großes Feld, Nachricht, Rand und Markierung |
+| `--desk`, `--desk-muted`, `--desk-line` | Support: großes Feld, Nebentext und Linien darauf |
+| `--support`, `--support-soft` | Support: Links und gewählte Schalter, Nachricht |
+| `--action` | Der Haupt-Knopf (`.btn-action`) |
+| `--orange`, `--orange-soft` | Interne Notiz, Warnung (Farbton je Thema) |
+| `--red` | Löschen, Fehler, „Dringend“ (in allen Themen gleich) |
+| `--control-border` | Rand von Knöpfen und Feldern (`--border` ist nur für Trennlinien) |
 
-## 3. Lesbarkeit und Knöpfe
+Neues Thema: Block hell und dunkel in `src/themes.css`, Eintrag in `apps/server/src/themes.ts` und `pages/admin-look.tsx`, Icons in `public/themes/<id>/`. Der Test `themes.test.ts` prüft Vollständigkeit und Kontraste. Person und Support müssen sich stark in der Helligkeit unterscheiden, damit sie auch bei Farbenblindheit klar getrennt sind.
 
-- Text mindestens 4,5:1 Kontrast, Nebentext 5,5:1. Nie Text mit Deckkraft blasser machen.
-- Schrift auf Petrol: `--blue-foreground`, auf Rot: `--red-foreground`. Nie fest `white`.
-- **Jeder Knopf mit Text hat Fläche oder Rand** (am Handy gibt es kein Darüberfahren). Haupt-Knopf `btn-tactile bg-blue`, Zweit-Knopf `btn-secondary` oder `btn-outline`.
-- Felder: Rand `--control-border`, Fokus `--blue`, Platzhalter konkret und in voller Nebentext-Farbe.
-- Zahlen, die untereinander stehen: `tabular-nums`. Fließtext höchstens ca. 75 Zeichen breit. Überschriften `text-balance`.
+## 4. Schrift
 
-## 4. Responsiv
+- **Atkinson Hyperlegible Next**, liegt lokal in der App (OFL). Sie ist für gute Lesbarkeit gemacht, z. B. Null mit Strich.
+- Überschriften groß und fett (800), eng gesetzt. Fließtext mindestens 16 px, Nachrichten 17 px, höchstens ca. 70 Zeichen breit.
+- Keine Wörter in Großbuchstaben, keine Mini-Zeile über Überschriften.
+- Nummern: `tabular-nums`.
 
-- Alle Breiten ab 320 px, Tablet, PC. Antippflächen mindestens 44 px. iPhone-PWA: `env(safe-area-inset-*)` beachten.
-- Texte: Deutsch und Englisch mit `t("…", "…")`. Das gilt auch fürs Postfach.
+## 5. Knöpfe und Felder
 
-## 5. Prüfen vor dem Merge (jede UI-Änderung)
+- **Jeder Knopf mit Text hat Fläche oder Rand.** Haupt-Knopf `btn-tactile btn-action`, sonst `btn-outline` oder `btn-secondary`, Löschen `btn-danger`.
+- Pro Bereich ein Haupt-Knopf. Der Text sagt, was passiert („Senden und erledigen“).
+- Felder: Klasse `.field`, immer mit sichtbarer Beschriftung. Platzhalter ist nur ein Beispiel.
+- Ein Knopf bleibt nicht stumm gesperrt: Das Formular sagt, was noch fehlt, und springt dorthin.
+- Geschriebenes geht nicht verloren: Entwürfe über `utils/drafts.ts`.
+- Icons **lucide**, Meldungen **sonner**, Fragen über `ask()` (`components/confirm.tsx`).
 
-`node e2e/bilder.cjs` (320, 390, PC, hell und dunkel) ansehen: Kopf, Start, Melden, Artikel, Login, Postfach. Dazu `bun test`, `bun run typecheck`, `bun run build`.
+## 6. Lesbarkeit und Geräte
+
+- Text mindestens 4,5:1 Kontrast, Nebentext 5,5:1, Ränder von Knöpfen und Feldern 3:1. Text nie mit Deckkraft blasser machen.
+- Zustand nie nur mit Farbe zeigen: immer mit Wort und Form.
+- Alle Breiten ab 320 px, Tablet, PC. Antippflächen mindestens 44 px. iPhone-PWA: `env(safe-area-inset-*)`.
+- Alles geht mit der Tastatur, der Fokus ist sichtbar. Bewegung nur als Antwort auf eine Aktion, `prefers-reduced-motion` beachten.
+- Texte: Deutsch und Englisch mit `t("…", "…")`, kurz und in einfachen Worten.
+
+## 7. Prüfen vor dem Merge
+
+- `node e2e/bilder.cjs`: alle Seiten in 320, 390, Tablet und PC, hell und dunkel. Bilder ansehen. Mit `LANG_UI=en` auf Englisch, mit `THEME=berry` in einem anderen Thema.
+- `node e2e/klicks.cjs`: klickt eine Anfrage von beiden Seiten durch.
+- `bun test`, `bun run typecheck`, `bun run build`.

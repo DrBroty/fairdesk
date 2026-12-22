@@ -9,10 +9,12 @@ import { startReminders } from "./reminders";
 import { err } from "./http-util";
 import { startSla } from "./sla";
 import { serveStatic } from "./static";
+import { loadTheme } from "./themes";
 
 checkConfig();
 assertDataKeys();
 await migrate();
+await loadTheme();
 {
   const n = await encryptExisting();
   if (n.tickets + n.messages + n.files) console.info(`support: verschlüsselt: ${n.tickets} Anfragen, ${n.messages} Nachrichten, ${n.files} Dateien`);

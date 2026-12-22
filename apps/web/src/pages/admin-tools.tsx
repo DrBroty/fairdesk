@@ -1,44 +1,38 @@
-import { ArrowDown, ArrowUp, ChevronLeft, Eye, EyeOff, Loader2, Pencil, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Loader2, Pencil, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { ask } from "@/components/confirm";
-import { Header, Spinner } from "@/components/shell";
+import { Desk } from "@/components/desk";
+import { Spinner } from "@/components/shell";
 import { api } from "@/utils/api";
 import { useAuth } from "@/utils/auth";
 import { getCategories } from "@/utils/categories";
 import { shortDate } from "@/utils/date";
 import { LANG, t } from "@/utils/i18n";
+import { ROLES, type Role } from "@/utils/roles";
 import { cn } from "@/utils/tw";
 
-// Textbausteine, Kategorien und Artikel-Feedback im Support-Postfach. Deutsch + Englisch (t()).
+// Canned replies, categories, team and article feedback in the inbox. German + English (t()).
 
-const field = "w-full rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-[16px] outline-none transition focus:border-blue focus:bg-background";
+const field = "field";
 
-/** Rahmen für Postfach-Seiten: Rolle prüfen (adminOnly = Einstellungen), Kopfzeile, Zurück zum Postfach */
-export function AdminPage({ title, adminOnly, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
-  const { state } = useAuth();
+/** for agents and viewers on pages they may read but not change */
+export const AdminsOnly = () => <p className="rounded-xl bg-secondary p-4">{t("Du kannst das ansehen. Ändern können es nur Admins.", "You can view this. Only admins can change it.")}</p>;
+
+/** Frame for the settings pages: checks the role, title and one line of explanation */
+export function AdminPage({ title, intro, adminOnly, children }: { title: string; intro?: React.ReactNode; adminOnly?: boolean; children: React.ReactNode }) {
   useEffect(() => {
     document.title = `${title} · ${t("Support-Postfach", "Support inbox")}`;
   }, [title]);
-  if (state.status === "loading") return <Spinner />;
   return (
-    <div className="flex min-h-full flex-col">
-      <Header />
-      {state.status !== "in" || !state.user.team || (adminOnly && !state.user.admin) ? (
-        <p className="p-10 text-center text-lg font-semibold">
-          {state.status === "in" && state.user.team ? t("Das dürfen nur Admins.", "Only admins can do this.") : t("Nur für den Support.", "Support team only.")}
-        </p>
-      ) : (
-        <main className="w-full flex-1 px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10">
-          <Link to="/admin" className="-ml-1 mb-2 inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[15px] font-medium text-blue underline underline-offset-2 hover:bg-secondary">
-            <ChevronLeft className="size-4" /> {t("Postfach", "Inbox")}
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-          {children}
-        </main>
-      )}
-    </div>
+    <Desk adminOnly={adminOnly}>
+      <main className="w-full max-w-[56rem] px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] pt-6 sm:px-8 lg:px-12 lg:pt-10">
+        <h1 className="text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">{title}</h1>
+        {intro && <p className="mt-3 max-w-[65ch] text-lg text-muted-foreground">{intro}</p>}
+        {children}
+      </main>
+    </Desk>
   );
 }
 
@@ -80,10 +74,10 @@ function SnippetForm({ start, onDone, onCancel }: { start?: Snippet; onDone: () 
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !title.trim() || !body.trim()} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground disabled:opacity-50">
+        <button type="submit" disabled={busy || !title.trim() || !body.trim()} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold disabled:opacity-50">
           {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
         </button>
-        <button type="button" onClick={onCancel} className="btn-outline rounded-md px-4 py-2 font-medium">{t("Abbrechen", "Cancel")}</button>
+        <button type="button" onClick={onCancel} className="btn-outline h-11 rounded-md px-4 font-semibold">{t("Abbrechen", "Cancel")}</button>
       </div>
     </form>
   );
@@ -94,15 +88,16 @@ export function AdminSnippets() {
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const { state } = useAuth();
   const isAdmin = state.status === "in" && state.user.admin;
+  const isTeam = state.status === "in" && state.user.team;
 
   const load = () => api<Snippet[]>("/api/admin/bausteine").then(setList).catch((e: Error) => toast.error(e.message));
   useEffect(() => {
-    if (isAdmin) void load();
-  }, [isAdmin]);
+    if (isTeam) void load();
+  }, [isTeam]);
 
   async function remove(sn: Snippet) {
     if (!(await ask({ title: t(`Textbaustein „${sn.title}“ löschen?`, `Delete canned reply “${sn.title}”?`), text: t("Das geht nicht rückgängig.", "This cannot be undone."), confirmLabel: t("Löschen", "Delete"), cancelLabel: t("Abbrechen", "Cancel"), danger: true }))) return;
-    // optimistisch: verschwindet sofort, bei Fehler lädt die Liste neu
+    // optimistic: disappears at once, on error the list reloads
     setList((l) => l?.filter((x) => x.id !== sn.id) ?? l);
     try {
       await api(`/api/admin/bausteine/${sn.id}`, { method: "DELETE" });
@@ -114,13 +109,14 @@ export function AdminSnippets() {
   }
 
   return (
-    <AdminPage adminOnly title={t("Textbausteine", "Canned replies")}>
-      <p className="mt-1 text-[15px] text-muted-foreground">{t("Fertige Antworten. Im Antwort-Feld über „Baustein“ einfügen.", "Ready-made answers. Insert them with “Snippet” in the answer box.")}</p>
-      <div className="mt-5 space-y-3">
-        {editing === "new" ? (
+    <AdminPage title={t("Textbausteine", "Canned replies")} intro={t("Fertige Antworten. Im Antwort-Feld über „Baustein“ einfügen.", "Ready-made answers. Insert them with “Snippet” in the answer box.")}>
+      <div className="mt-8 space-y-3">
+        {!isAdmin ? (
+          <AdminsOnly />
+        ) : editing === "new" ? (
           <SnippetForm onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
         ) : (
-          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">
+          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold">
             <Plus className="size-4" /> {t("Neuer Baustein", "New canned reply")}
           </button>
         )}
@@ -139,11 +135,11 @@ export function AdminSnippets() {
                 <li key={sn.id} className="rounded-xl bg-secondary p-4">
                   <div className="flex flex-wrap items-start gap-2">
                     <p className="min-w-0 flex-1 basis-40 font-semibold">{sn.title}</p>
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => setEditing(sn.id)} className="btn-outline flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium">
+                    <div className={isAdmin ? "flex gap-2" : "hidden"}>
+                      <button type="button" onClick={() => setEditing(sn.id)} className="btn-outline flex h-11 items-center gap-2 rounded-md px-3.5 font-semibold">
                         <Pencil className="size-4" /> {t("Ändern", "Edit")}
                       </button>
-                      <button type="button" onClick={() => void remove(sn)} aria-label={t(`${sn.title} löschen`, `Delete ${sn.title}`)} className="btn-danger grid size-8 place-items-center rounded-md">
+                      <button type="button" onClick={() => void remove(sn)} aria-label={t(`${sn.title} löschen`, `Delete ${sn.title}`)} className="btn-danger grid size-11 place-items-center rounded-md">
                         <Trash2 className="size-4" />
                       </button>
                     </div>
@@ -169,12 +165,11 @@ export function AdminFeedback() {
   const { state } = useAuth();
   const isTeam = state.status === "in" && state.user.team;
   useEffect(() => {
-    if (isTeam) api<FeedbackData>("/api/admin/artikel-feedback").then(setData).catch((e: Error) => toast.error(e.message));
+    if (isTeam) api<FeedbackData>(`/api/admin/artikel-feedback?lang=${LANG}`).then(setData).catch((e: Error) => toast.error(e.message));
   }, [isTeam]);
 
   return (
-    <AdminPage title={t("Artikel-Feedback", "Article feedback")}>
-      <p className="mt-1 text-[15px] text-muted-foreground">{t("„Hat das geholfen?“ der letzten 90 Tage. Oben die Artikel mit den meisten Nein.", "“Was this helpful?” for the last 90 days. Articles with the most No at the top.")}</p>
+    <AdminPage title={t("Artikel-Feedback", "Article feedback")} intro={t("„Hat das geholfen?“ der letzten 90 Tage. Oben die Artikel mit den meisten Nein.", "“Was this helpful?” for the last 90 days. Articles with the most No at the top.")}>
       {data === null ? (
         <Spinner />
       ) : data.perArticle.length === 0 ? (
@@ -253,10 +248,10 @@ function CategoryForm({ start, onDone, onCancel }: { start?: AdminCategory; onDo
       </div>
       <p className="text-sm text-muted-foreground">{t("Leer bei Englisch = deutscher Name auch auf Englisch.", "English empty = German name is used in English too.")}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || !de.trim()} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground disabled:opacity-50">
+        <button type="submit" disabled={busy || !de.trim()} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold disabled:opacity-50">
           {busy && <Loader2 className="size-4 animate-spin" />} {t("Speichern", "Save")}
         </button>
-        <button type="button" onClick={onCancel} className="btn-outline rounded-md px-4 py-2 font-medium">{t("Abbrechen", "Cancel")}</button>
+        <button type="button" onClick={onCancel} className="btn-outline h-11 rounded-md px-4 font-semibold">{t("Abbrechen", "Cancel")}</button>
       </div>
     </form>
   );
@@ -301,13 +296,12 @@ export function AdminCategories() {
 
   const iconBtn = "btn-outline grid size-11 place-items-center rounded-md disabled:opacity-40";
   return (
-    <AdminPage adminOnly title={t("Kategorien", "Categories")}>
-      <p className="mt-1 text-[15px] text-muted-foreground">{t("Themen im Formular „Problem melden“ und in Discord. Ausgeblendete Kategorien behalten ihre alten Anfragen.", "Topics in “Report a problem” and in Discord. Hidden categories keep their old requests.")}</p>
-      <div className="mt-5 space-y-3">
+    <AdminPage adminOnly title={t("Kategorien", "Categories")} intro={t("Themen im Formular „Problem melden“ und in Discord. Ausgeblendete Kategorien behalten ihre alten Anfragen.", "Topics in “Report a problem” and in Discord. Hidden categories keep their old requests.")}>
+      <div className="mt-8 space-y-3">
         {editing === "new" ? (
           <CategoryForm onDone={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
         ) : (
-          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 py-2 font-semibold text-blue-foreground">
+          <button type="button" onClick={() => setEditing("new")} className="flex items-center gap-2 btn-tactile btn-action rounded-md px-5 h-11 font-bold">
             <Plus className="size-4" /> {t("Neue Kategorie", "New category")}
           </button>
         )}
@@ -359,8 +353,6 @@ export function AdminCategories() {
   );
 }
 
-type Role = "admin" | "agent" | "viewer";
-
 interface Member {
   email: string;
   role: Role;
@@ -368,14 +360,8 @@ interface Member {
   lastSeenAt: string | null;
 }
 
-const ROLES: { id: Role; name: () => string; can: () => string }[] = [
-  { id: "admin", name: () => t("Admin", "Admin"), can: () => t("darf alles, auch Team, Kategorien, Textbausteine und Löschen", "can do everything, including team, categories, canned replies and deleting") },
-  { id: "agent", name: () => t("Agent", "Agent"), can: () => t("beantwortet Anfragen, ändert Status und Thema", "answers requests, changes status and topic") },
-  { id: "viewer", name: () => t("Lesen", "Read only"), can: () => t("darf nur ansehen", "can only look") },
-];
-
 const roleOptions = () => ROLES.map((r) => <option key={r.id} value={r.id}>{r.name()}</option>);
-const select = "h-11 rounded-md border border-control-border bg-background px-2 text-[16px]";
+const select = "h-11 rounded-md border border-control-border bg-background px-2 text-base font-semibold";
 
 export function AdminTeam() {
   const [list, setList] = useState<Member[] | null>(null);
@@ -409,7 +395,7 @@ export function AdminTeam() {
     }
   }
 
-  /** sich selbst herabstufen oder entfernen: erst fragen, danach ist diese Seite weg */
+  /** demote or remove yourself: ask first, this page is gone afterwards */
   const askSelf = (title: string, confirmLabel: string) =>
     ask({ title, text: t("Danach kannst du diese Seite nicht mehr öffnen.", "After that you can no longer open this page."), confirmLabel, cancelLabel: t("Abbrechen", "Cancel"), danger: true });
 
@@ -449,7 +435,7 @@ export function AdminTeam() {
 
   return (
     <AdminPage adminOnly title={t("Team", "Team")}>
-      <dl className="mt-3 max-w-2xl space-y-1 text-[15px]">
+      <dl className="mt-4 max-w-[65ch] space-y-1 text-lg">
         {ROLES.map((r) => (
           <div key={r.id}>
             <dt className="inline font-semibold">{r.name()}</dt> <dd className="inline text-muted-foreground">{r.can()}</dd>
@@ -461,13 +447,13 @@ export function AdminTeam() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1 basis-56">
             <label htmlFor="tm-email" className="mb-1.5 block font-semibold">{t("Mail-Adresse", "Email address")}</label>
-            <input id="tm-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("name@beispiel.de", "name@example.com")} className="h-11 w-full rounded-md border border-control-border bg-background px-3 text-[16px] outline-none focus:border-blue" />
+            <input id="tm-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("name@beispiel.de", "name@example.com")} className="field h-11" />
           </div>
           <div>
             <label htmlFor="tm-role" className="mb-1.5 block font-semibold">{t("Rolle", "Role")}</label>
             <select id="tm-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className={select}>{roleOptions()}</select>
           </div>
-          <button type="submit" disabled={busy} className="flex h-11 items-center gap-1.5 btn-tactile rounded-md bg-blue px-4 font-semibold text-blue-foreground disabled:opacity-50">
+          <button type="submit" disabled={busy} className="flex h-11 items-center gap-2 btn-tactile btn-action rounded-md px-4 font-semibold disabled:opacity-50">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {t("Hinzufügen", "Add")}
           </button>
         </div>

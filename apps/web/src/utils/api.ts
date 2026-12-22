@@ -1,4 +1,4 @@
-/** Kleiner Client für den Support-Server (gleiche Adresse, Cookie-Anmeldung) */
+/** Small client for the support server (same address, cookie sign-in) */
 import { LANG, t } from "@/utils/i18n";
 
 export class ApiError extends Error {
@@ -6,6 +6,9 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+/** The server says "not signed in" or "not allowed" although the page thought otherwise: auth.tsx checks again */
+export const SESSION_CHANGED = "support-session";
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
@@ -23,8 +26,9 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string; errorEn?: string };
   if (!res.ok) {
-    // Server schickt Deutsch und (wenn bekannt) Englisch, siehe errors-en.ts
+    // the server sends German and (if known) English, see errors-en.ts
     const e = data as { error?: string; errorEn?: string };
+    if ((res.status === 401 && !path.startsWith("/api/auth/")) || (res.status === 403 && path.startsWith("/api/admin/"))) window.dispatchEvent(new Event(SESSION_CHANGED));
     throw new ApiError((LANG === "en" && e.errorEn) || e.error || t(`Fehler ${res.status}`, `Error ${res.status}`), res.status);
   }
   return data;
@@ -39,7 +43,7 @@ export interface Config {
   sourceUrl: string;
   appUrl: string;
   supportEmail: string;
-  /** Knöpfe auf /anmelden (Google, GitHub, OIDC), leer = nur Mail-Link */
+  /** buttons on /anmelden (Google, GitHub, OIDC), empty = mail link only */
   loginProviders: { id: string; name: string }[];
 }
 

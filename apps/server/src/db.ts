@@ -160,6 +160,9 @@ export async function migrate() {
       value jsonb NOT NULL
     );
 
+    -- name on the team, chosen in the account (auth.ts), always encrypted, '' = none
+    ALTER TABLE support.users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
+
     -- sign-in links (auth.ts): usable once, 15 minutes
     CREATE TABLE IF NOT EXISTS support.login_links (
       token_hash text PRIMARY KEY,

@@ -1,76 +1,96 @@
-import { ChevronRight, Inbox, MessageSquarePlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, MessageSquarePlus } from "lucide-react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Shell, Spinner } from "@/components/shell";
-import { StatusBadge, type Status } from "@/components/status-badge";
-import { api } from "@/utils/api";
-import { useAuth } from "@/utils/auth";
+import { useMaybeUser } from "@/utils/auth";
 import { shortDate } from "@/utils/date";
 import { t } from "@/utils/i18n";
-import { localTickets } from "@/utils/local-tickets";
+import { useMyTickets, type MyTicket } from "@/utils/my-tickets";
+import { cn } from "@/utils/tw";
 
-interface Item { id: string; number: number; subject: string; status: Status; updatedAt: string }
+function Rows({ rows, line }: { rows: MyTicket[]; line: string }) {
+  return (
+    <ul className={cn("mt-5 divide-y border-t", line)}>
+      {rows.map((r) => (
+        <li key={r.key}>
+          <Link to={r.to} className="group block py-4">
+            <span className="block text-xl font-bold leading-snug underline-offset-4 group-hover:underline">{r.subject}</span>
+            <span className="mt-1 block text-[15px] tabular-nums">#{r.number}, {shortDate(r.at)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-/** Angemeldet: alle Anfragen mit der eigenen Mail-Adresse. Sonst: Anfragen von diesem Gerät (persönlicher Link aus der Mail). */
+/** Own requests, sorted by whose turn it is: left yours, right ours (same sides as everywhere) */
 export default function Requests() {
-  const { state } = useAuth();
-  const local = localTickets();
-  const [items, setItems] = useState<Item[] | null>(null);
-  const loggedIn = state.status === "in";
+  const { list, failed, signedIn } = useMyTickets();
+  const user = useMaybeUser();
 
   useEffect(() => {
     document.title = `${t("Meine Anfragen", "My requests")} · Support`;
   }, []);
 
-  useEffect(() => {
-    if (!loggedIn) return;
-    api<{ tickets: Item[] }>("/api/meine/anfragen").then((r) => setItems(r.tickets)).catch(() => setItems([]));
-  }, [loggedIn]);
-
-  if (state.status === "loading" || (loggedIn && !items)) return <Shell><Spinner /></Shell>;
-
-  const rows = loggedIn
-    ? items!.map((i) => ({ key: i.id, to: `/anfragen/${i.id}`, subject: i.subject, number: i.number, at: i.updatedAt, status: i.status as Status | null }))
-    : local.map((l) => ({ key: l.token, to: `/anfrage#${l.token}`, subject: l.subject, number: l.number, at: l.at, status: null as Status | null }));
+  const by = (s: MyTicket["status"]) => (list ?? []).filter((x) => x.status === s);
+  const yours = by("answered");
+  const ours = by("open");
+  const done = by("closed");
 
   return (
-    <Shell>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">{t("Meine Anfragen", "My requests")}</h1>
-        <Link to="/melden" className="flex items-center gap-1.5 btn-secondary rounded-md px-4 py-2 font-semibold">
-          <MessageSquarePlus className="size-4" /> {t("Neue Anfrage", "New request")}
-        </Link>
+    <Shell className="max-w-[78rem]">
+      <div className="flex flex-wrap items-end justify-between gap-4 pt-4">
+        <h1 className="text-5xl font-extrabold leading-[0.95] tracking-[-0.035em] sm:text-6xl">{t("Meine Anfragen", "My requests")}</h1>
+        {!!list?.length && (
+          <Link to="/melden" className="btn-outline flex h-11 items-center gap-2 rounded-md px-4 font-semibold">
+            <MessageSquarePlus className="size-4.5" /> {t("Neue Anfrage", "New request")}
+          </Link>
+        )}
       </div>
-
-      {!loggedIn && (
-        <p className="mt-3 text-muted-foreground">
-          {t("Hier siehst du nur Anfragen von diesem Gerät. ", "Here you only see requests from this device. ")}
-          <Link to="/anmelden" className="font-medium text-blue underline underline-offset-4">{t("Anmelden", "Sign in")}</Link>
-          {t(", um alle Anfragen deiner Mail-Adresse zu sehen.", " to see all requests of your email address.")}
+      {user && (
+        <p className="mt-4 max-w-[65ch] text-lg text-muted-foreground">
+          {t("Alle Anfragen zu ", "All requests for ")}<strong className="break-all text-foreground">{user.email}</strong>{t(" und die von diesem Gerät.", " and the ones from this device.")}
+        </p>
+      )}
+      {!signedIn && (
+        <p className="mt-4 max-w-[65ch] text-lg text-muted-foreground">
+          {t("Hier stehen nur Anfragen von diesem Gerät. ", "This only shows requests from this device. ")}
+          <Link to="/anmelden" className="font-semibold text-support underline underline-offset-4">{t("Mit deiner Mail-Adresse anmelden", "Sign in with your email address")}</Link>
+          {t(" zeigt alle.", " to see all of them.")}
         </p>
       )}
 
-      {rows.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-dashed border-border p-8 text-center">
-          <Inbox className="mx-auto size-8 text-muted-foreground" />
-          <p className="mt-2 font-semibold">{loggedIn ? t("Keine Anfragen zu dieser Adresse.", "No requests for this address.") : t("Noch keine Anfragen auf diesem Gerät.", "No requests on this device yet.")}</p>
-          <p className="mt-1 text-muted-foreground">{t("Wenn etwas nicht geht: einfach melden.", "If something doesn't work: just report it.")}</p>
+      {list === null && !failed ? (
+        <Spinner />
+      ) : failed && !list?.length ? (
+        <p role="alert" className="mt-8 rounded-2xl bg-orange-soft p-6 text-lg font-semibold">{t("Der Stand deiner Anfragen lässt sich gerade nicht laden. Wir versuchen es alle 30 Sekunden noch einmal.", "Your requests can't be loaded right now. We try again every 30 seconds.")}</p>
+      ) : !list?.length ? (
+        <div className="side-user mt-8 p-8 sm:p-12">
+          <p className="text-3xl font-extrabold tracking-tight">{signedIn ? t("Zu deiner Adresse gibt es keine Anfrage", "No request for your address") : t("Von diesem Gerät kam noch keine Anfrage", "No request from this device yet")}</p>
+          <p className="mt-2 text-lg text-user-muted">{t("Geht etwas nicht? Schreib uns, wir antworten per Mail.", "Something not working? Write to us, we answer by email.")}</p>
+          <Link to="/melden" className="btn-tactile btn-action mt-7 inline-flex h-13 items-center gap-2.5 rounded-md px-6 text-lg font-bold">
+            <MessageSquarePlus className="size-5" /> {t("Problem melden", "Report a problem")}
+          </Link>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-border overflow-hidden rounded-xl border border-border">
-          {rows.map((l) => (
-            <li key={l.key}>
-              <Link to={l.to} className="flex items-center gap-3 px-4 py-3.5 hover:bg-secondary">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{l.subject}</span>
-                  <span className="block text-sm text-muted-foreground">#{l.number} · {shortDate(l.at)}</span>
-                </span>
-                {l.status && <StatusBadge status={l.status} />}
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="mt-8 grid items-start gap-2 md:grid-cols-2">
+            <section className="side-user p-6 sm:p-8">
+              <h2 className="flex items-baseline justify-between gap-3 text-3xl font-extrabold tracking-tight">{t("Du bist dran", "Your turn")} <span className="tabular-nums">{yours.length}</span></h2>
+              {yours.length ? <Rows rows={yours} line="divide-user-foreground/20 border-user-foreground/20" /> : <p className="mt-3 text-user-muted">{t("Gerade nichts zu tun.", "Nothing to do right now.")}</p>}
+            </section>
+            <section className="side-support p-6 sm:p-8">
+              <h2 className="flex items-baseline justify-between gap-3 text-3xl font-extrabold tracking-tight">{t("Wir sind dran", "Our turn")} <span className="tabular-nums">{ours.length}</span></h2>
+              {ours.length ? <Rows rows={ours} line="divide-desk-line border-desk-line" /> : <p className="mt-3 text-desk-muted">{t("Wir schulden dir gerade keine Antwort.", "We don't owe you an answer right now.")}</p>}
+            </section>
+          </div>
+          {done.length > 0 && (
+            <section className="mt-12">
+              <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight"><Check className="size-5" strokeWidth={3} /> {t("Erledigt", "Done")}</h2>
+              <Rows rows={done} line="divide-border border-border" />
+            </section>
+          )}
+        </>
       )}
     </Shell>
   );
