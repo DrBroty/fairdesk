@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "marked": "^18.4.2",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^11.1.0",
     "postal-mime": "^4.2.1"
   },
   "devDependencies": {
